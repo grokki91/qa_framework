@@ -15,7 +15,7 @@ import java.util.concurrent.TimeUnit
 /** Доступ к Kafka. Адрес можно поменять переменной окружения KAFKA_BOOTSTRAP. */
 object Kafka {
 
-    private val bootstrap = System.getenv("KAFKA_BOOTSTRAP") ?: "localhost:9092"
+    private val bootstrap = System.getenv("KAFKA_BOOTSTRAP") ?: "127.0.0.1:9092"
 
     private val producer by lazy {
         KafkaProducer(mapOf<String, Any>("bootstrap.servers" to bootstrap), StringSerializer(), StringSerializer())

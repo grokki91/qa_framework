@@ -23,7 +23,7 @@ docker compose up -d --build --wait
 | Тренажёр | <http://localhost:3000> |
 | REST API магазина | `http://localhost:8080/api/v1`, [Swagger](http://localhost:8080/swagger-ui.html) |
 | REST API доставки | `http://localhost:8082/api/v1`, [Swagger](http://localhost:8082/swagger-ui.html) |
-| Kafka | `localhost:9092`, [консоль](http://localhost:8088) |
+| Kafka | `127.0.0.1:9092`, [консоль](http://localhost:8088) |
 | RabbitMQ | `localhost:5672`, [консоль](http://localhost:15672), логин и пароль `qa` |
 | PostgreSQL | `localhost:5433`, база, логин и пароль `shop` |
 

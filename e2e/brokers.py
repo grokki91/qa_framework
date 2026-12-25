@@ -8,7 +8,7 @@ from urllib.parse import quote
 import requests
 from confluent_kafka import Consumer, Producer, TopicPartition
 
-KAFKA = os.environ.get("KAFKA_BOOTSTRAP", "localhost:9092")
+KAFKA = os.environ.get("KAFKA_BOOTSTRAP", "127.0.0.1:9092")
 RABBIT = os.environ.get("RABBIT_API", "http://localhost:15672/api")
 DELIVERY = os.environ.get("DELIVERY_URL", "http://localhost:8082") + "/api/v1"
 

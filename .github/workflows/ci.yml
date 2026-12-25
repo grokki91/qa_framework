@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Тесты сервисов
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: ./gradlew test
+        working-directory: backend
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: backend-test-reports
+          path: backend/*/build/reports/tests
+
+  stand:
+    name: Стенд целиком
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Запустить стенд
+        run: docker compose up -d --build --wait
+      - name: Решить все задания
+        run: |
+          pip install -r e2e/requirements.txt
+          pytest e2e/test_stage1.py
+      - name: Пройти коллекцию Postman
+        run: npx -y newman@6 run postman/qa-polygon.postman_collection.json
+      - name: Запустить стартовые автотесты
+        run: ./gradlew test
+        working-directory: autotests
+      - name: Показать журналы
+        if: failure()
+        run: docker compose logs --tail 200

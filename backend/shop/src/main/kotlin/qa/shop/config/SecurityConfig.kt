@@ -1,0 +1,75 @@
+package qa.shop.config
+
+import com.nimbusds.jose.jwk.source.ImmutableSecret
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Configuration
+import org.springframework.core.convert.converter.Converter
+import org.springframework.http.HttpMethod
+import org.springframework.security.authentication.AbstractAuthenticationToken
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken
+import org.springframework.security.config.annotation.web.builders.HttpSecurity
+import org.springframework.security.config.http.SessionCreationPolicy
+import org.springframework.security.core.authority.SimpleGrantedAuthority
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
+import org.springframework.security.crypto.password.PasswordEncoder
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm
+import org.springframework.security.oauth2.jwt.Jwt
+import org.springframework.security.oauth2.jwt.JwtDecoder
+import org.springframework.security.oauth2.jwt.JwtEncoder
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder
+import org.springframework.security.oauth2.jwt.NimbusJwtEncoder
+import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException
+import org.springframework.security.web.SecurityFilterChain
+import qa.shop.common.ProblemWriter
+import qa.shop.users.UserRepository
+import java.util.UUID
+import javax.crypto.spec.SecretKeySpec
+
+@Configuration
+class SecurityConfig(properties: ShopProperties) {
+
+    private val key = SecretKeySpec(properties.jwt.secret.toByteArray(), "HmacSHA256")
+
+    @Bean
+    fun passwordEncoder(): PasswordEncoder = BCryptPasswordEncoder()
+
+    @Bean
+    fun jwtEncoder(): JwtEncoder = NimbusJwtEncoder(ImmutableSecret(key))
+
+    @Bean
+    fun jwtDecoder(): JwtDecoder = NimbusJwtDecoder.withSecretKey(key).macAlgorithm(MacAlgorithm.HS256).build()
+
+    @Bean
+    fun securityFilterChain(http: HttpSecurity, users: UserRepository, problems: ProblemWriter): SecurityFilterChain {
+        http
+            // API работает только с Bearer-токеном и не использует cookie, поэтому CSRF здесь неприменим
+            .csrf { it.disable() }
+            .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
+            .authorizeHttpRequests {
+                it.requestMatchers("/api/v1/auth/**").permitAll()
+                it.requestMatchers(HttpMethod.GET, "/api/v1/products/**", "/api/v1/categories").permitAll()
+                it.requestMatchers("/api/v1/products/**", "/api/v1/admin/**").hasRole("ADMIN")
+                it.requestMatchers(HttpMethod.PATCH, "/api/v1/orders/*/status").hasAnyRole("SUPPORT", "ADMIN")
+                it.requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**", "/v3/api-docs.yaml").permitAll()
+                it.requestMatchers("/actuator/health", "/internal/lab/**", "/error").permitAll()
+                it.anyRequest().authenticated()
+            }
+            .oauth2ResourceServer {
+                it.jwt { jwt -> jwt.jwtAuthenticationConverter(currentUserConverter(users)) }
+                it.authenticationEntryPoint(problems::unauthorized)
+                it.accessDeniedHandler(problems::forbidden)
+            }
+            .exceptionHandling {
+                it.authenticationEntryPoint(problems::unauthorized)
+                it.accessDeniedHandler(problems::forbidden)
+            }
+        return http.build()
+    }
+
+    /** Роль берётся из базы, а не из токена: смена роли действует сразу, а удалённый пользователь получает 401. */
+    private fun currentUserConverter(users: UserRepository) = Converter<Jwt, AbstractAuthenticationToken> { jwt ->
+        val id = runCatching { UUID.fromString(jwt.subject) }.getOrNull()
+        val user = id?.let(users::findById) ?: throw InvalidBearerTokenException("Unknown user")
+        UsernamePasswordAuthenticationToken(user, jwt, listOf(SimpleGrantedAuthority("ROLE_${user.role}")))
+    }
+}

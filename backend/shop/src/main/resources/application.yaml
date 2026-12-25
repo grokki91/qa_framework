@@ -1,0 +1,45 @@
+spring:
+  application:
+    name: shop
+  datasource:
+    url: ${SHOP_DB_URL:jdbc:postgresql://localhost:5433/shop}
+    username: ${SHOP_DB_USER:shop}
+    password: ${SHOP_DB_PASSWORD:shop}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+  jackson:
+    deserialization:
+      # 2.7 вместо целого количества — ошибка клиента, а не повод молча округлить
+      accept-float-as-int: false
+  web:
+    error:
+      include-message: never
+
+server:
+  port: ${PORT:8080}
+  forward-headers-strategy: framework
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    persist-authorization: true
+    operations-sorter: alpha
+  packages-to-scan: qa.shop
+
+shop:
+  jwt:
+    secret: ${JWT_SECRET:qa-polygon-local-development-secret-key-0001}
+    access-ttl: 15m
+    refresh-ttl: 7d
+  lab:
+    token: ${LAB_TOKEN:lab-internal}
+    idempotency-fault-ttl: 5s
+    race-window: 60ms

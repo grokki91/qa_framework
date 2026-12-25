@@ -1,0 +1,253 @@
+package qa.trainer
+
+import com.sun.net.httpserver.HttpServer
+import org.assertj.core.api.Assertions.assertThat
+import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.DefaultApplicationArguments
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.test.context.TestConfiguration
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection
+import org.springframework.context.annotation.Bean
+import org.springframework.context.annotation.Import
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
+import org.springframework.web.server.ResponseStatusException
+import org.testcontainers.containers.GenericContainer
+import org.testcontainers.postgresql.PostgreSQLContainer
+import qa.lab.core.EvidenceType
+import qa.lab.core.FlagName
+import qa.lab.core.LabBus
+import qa.lab.core.ShopFaults
+import java.net.InetSocketAddress
+import java.util.concurrent.atomic.AtomicInteger
+
+@TestConfiguration(proxyBeanMethods = false)
+class TestInfrastructure {
+    @Bean
+    @ServiceConnection
+    fun postgres() = PostgreSQLContainer("postgres:18-alpine")
+
+    @Bean
+    @ServiceConnection(name = "redis")
+    fun redis(): GenericContainer<*> = GenericContainer("redis:8-alpine").withExposedPorts(6379)
+}
+
+@SpringBootTest
+@Import(TestInfrastructure::class)
+class TrainerTest {
+
+    @Autowired lateinit var bus: LabBus
+    @Autowired lateinit var lab: LabControl
+    @Autowired lateinit var catalog: LabCatalog
+    @Autowired lateinit var challenges: ChallengeService
+    @Autowired lateinit var evidence: EvidenceWatcher
+    @Autowired lateinit var hunts: HuntService
+    @Autowired lateinit var runs: TestRunService
+    @Autowired lateinit var runner: RunnerController
+    @Autowired lateinit var stand: StandController
+
+    @BeforeEach
+    fun reset() {
+        lab.activate(LabMode.CLEAN)
+        challenges.resetProgress()
+        shopResets.set(0)
+    }
+
+    @Test
+    fun `в первом этапе десять заданий всех типов, и ни одно не выдаёт решение заранее`() {
+        assertThat(catalog.challenges).hasSize(10)
+        assertThat(catalog.challenges.map { it.check.type }).contains(*CheckType.entries.toTypedArray())
+        catalog.challenges.forEach {
+            val view = challenges.view(it.id)
+            assertThat(view.breakdown).isNull()
+            assertThat(view.hints).isEmpty()
+        }
+    }
+
+    @Test
+    fun `старт задания включает его дефект и сбрасывает данные`() {
+        challenges.start("expired-coupon")
+
+        assertThat(bus.activeFaults()).containsExactly(ShopFaults.EXPIRED_COUPON)
+        assertThat(shopResets.get()).isEqualTo(1)
+        assertThat(stand.state().faultIds).describedAs("дефект не раскрывается").isNull()
+        assertThat(challenges.view("expired-coupon").summary.status).isEqualTo(ChallengeStatus.IN_PROGRESS)
+    }
+
+    @Test
+    fun `след засчитывает только активное задание`() {
+        bus.recordEvidence(EvidenceType.ZOMBIE_SESSION)
+        evidence.check()
+        challenges.start("expired-coupon")
+        bus.recordEvidence(EvidenceType.ZOMBIE_SESSION)
+        evidence.check()
+        assertThat(challenges.list()).noneMatch { it.status == ChallengeStatus.SOLVED }
+
+        bus.recordEvidence(EvidenceType.EXPIRED_COUPON_ORDER)
+        evidence.check()
+        val view = challenges.view("expired-coupon")
+        assertThat(view.summary.status).isEqualTo(ChallengeStatus.SOLVED)
+        assertThat(view.summary.score).isEqualTo(100)
+        assertThat(view.breakdown!!.faults.map { it.id }).containsExactly(ShopFaults.EXPIRED_COUPON)
+    }
+
+    @Test
+    fun `флаг виден магазину только во время своего задания`() {
+        challenges.start("foreign-order")
+        val flag = checkNotNull(bus.flag(FlagName.FOREIGN_ORDER))
+
+        assertThat(challenges.answer("foreign-order", "QA{wrong}").correct).isFalse()
+        assertThat(challenges.answer("foreign-order", " $flag ").correct).isTrue()
+        lab.activate(LabMode.CLEAN)
+        assertThat(bus.flag(FlagName.FOREIGN_ORDER)).isNull()
+    }
+
+    @Test
+    fun `подсказки уменьшают награду, а отказ обнуляет`() {
+        repeat(5) { challenges.revealHint("lost-product") }
+        assertThat(challenges.view("lost-product").hints).hasSize(3)
+        assertThat(challenges.answer("lost-product", "bk-2005").correct).isTrue()
+        assertThat(challenges.view("lost-product").summary.score).isEqualTo(40)
+
+        challenges.giveUp("talkative-error")
+        assertThat(challenges.view("talkative-error").breakdown).isNotNull()
+        challenges.answer("talkative-error", lab.flag(FlagName.ERROR_LEAK))
+        assertThat(challenges.view("talkative-error").summary.score).isZero()
+    }
+
+    @Test
+    fun `охота засчитывает нарушенные требования и завершается сама`() {
+        val hunt = hunts.start(3)
+        val active = bus.activeFaults()
+        assertThat(active).hasSize(3)
+        assertThat(hunt.faults).isNull()
+
+        val violated = active.map { catalog.fault(it).requirement }
+        val innocent = catalog.requirements.flatMap { it.items }.first { it.id !in violated }.id
+        assertThat(hunts.report(hunt.id, innocent).falseReports).isEqualTo(1)
+        assertThatThrownBy { hunts.report(hunt.id, innocent) }.isInstanceOf(ResponseStatusException::class.java)
+
+        val last = violated.map { hunts.report(hunt.id, it) }.last()
+        assertThat(last.status).isEqualTo(HuntStatus.FINISHED)
+        assertThat(last.faults).hasSize(3).allMatch { it.found }
+        assertThat(bus.activeFaults()).isEmpty()
+    }
+
+    @Test
+    fun `прогон проверяет все дефекты и раскрывает только пойманные`() {
+        val started = runs.start(null)
+        val sensitive = setOf(ShopFaults.FOREIGN_ORDER, ShopFaults.PRICE_BOUNDARY)
+        drive(started.id) { active -> if (active.any { it in sensitive }) 1 else 0 }
+
+        val view = runs.view(started.id)
+        assertThat(started.steps).isEqualTo(ShopFaults.ALL.size + 2)
+        assertThat(view.status).isEqualTo(TestRunStatus.COMPLETED)
+        assertThat(view.killed).isEqualTo(2)
+        assertThat(view.variants.mapNotNull { it.fault?.id }).containsExactlyInAnyOrderElementsOf(sensitive)
+        assertThat(runner.report(started.id)).contains("Поймано дефектов: 2 из 20", "Выжили")
+        assertThat(lab.current().mode).isEqualTo(LabMode.CLEAN)
+    }
+
+    @Test
+    fun `тесты, которые падают на исправной версии, не засчитываются`() {
+        val alwaysRed = runs.start("lost-kopeck")
+        drive(alwaysRed.id) { 1 }
+        assertThat(runs.view(alwaysRed.id).status).isEqualTo(TestRunStatus.INVALID)
+
+        var calls = 0
+        val flaky = runs.start("lost-kopeck")
+        drive(flaky.id) { if (++calls == 1) 0 else 1 }
+        assertThat(runs.view(flaky.id).status).isEqualTo(TestRunStatus.INVALID)
+        assertThat(challenges.view("lost-kopeck").summary.status).isNotEqualTo(ChallengeStatus.SOLVED)
+    }
+
+    @Test
+    fun `задание на автотест решается пойманным дефектом`() {
+        val blind = runs.start("lost-kopeck")
+        drive(blind.id) { 0 }
+        assertThat(challenges.view("lost-kopeck").summary.status).isNotEqualTo(ChallengeStatus.SOLVED)
+
+        val good = runs.start("lost-kopeck")
+        drive(good.id) { active -> active.size }
+        assertThat(challenges.view("lost-kopeck").summary.status).isEqualTo(ChallengeStatus.SOLVED)
+    }
+
+    @Test
+    fun `новый режим прерывает прогон`() {
+        val run = runs.start(null)
+        runs.next(run.id)
+        challenges.start("lost-product")
+
+        assertThat(runs.view(run.id).status).isEqualTo(TestRunStatus.ABORTED)
+        assertThatThrownBy { runs.next(run.id) }.isInstanceOf(ResponseStatusException::class.java)
+        assertThat(bus.activeFaults()).containsExactly(ShopFaults.PAGINATION_GAP)
+    }
+
+    @Test
+    fun `состояние восстанавливается после перезапуска`() {
+        challenges.start("foreign-order")
+        val flag = bus.flag(FlagName.FOREIGN_ORDER)
+        bus.setActiveFaults(emptySet())
+        bus.setFlags(emptyMap())
+
+        lab.run(DefaultApplicationArguments())
+
+        assertThat(bus.activeFaults()).containsExactly(ShopFaults.FOREIGN_ORDER)
+        assertThat(bus.flag(FlagName.FOREIGN_ORDER)).isEqualTo(flag)
+    }
+
+    @Test
+    fun `свободный режим не трогает данные`() {
+        val view = stand.selectFaults(FaultSelection(setOf(ShopFaults.STOCK_RACE)))
+        assertThat(view.mode).isEqualTo(LabMode.FREE)
+        assertThat(view.faultIds).containsExactly(ShopFaults.STOCK_RACE)
+        assertThat(shopResets.get()).isZero()
+        assertThatThrownBy { stand.selectFaults(FaultSelection(setOf("nope"))) }.isInstanceOf(ResponseStatusException::class.java)
+    }
+
+    @Test
+    fun `если магазин недоступен, режим не меняется`() {
+        challenges.start("foreign-order")
+        shopIsDown = true
+        try {
+            assertThatThrownBy { hunts.start(2) }.isInstanceOf(ResponseStatusException::class.java)
+        } finally {
+            shopIsDown = false
+        }
+
+        assertThat(lab.current().mode).isEqualTo(LabMode.CHALLENGE)
+        assertThat(bus.activeFaults()).containsExactly(ShopFaults.FOREIGN_ORDER)
+        assertThat(bus.flag(FlagName.FOREIGN_ORDER)).isNotNull()
+        assertThat(hunts.recent()).noneMatch { it.status == HuntStatus.ACTIVE }
+    }
+
+    private fun drive(runId: Long, exitCode: (Set<String>) -> Int) {
+        while (runner.next(runId) != "DONE") runs.recordResult(runId, exitCode(bus.activeFaults()))
+    }
+
+    companion object {
+        private val shopResets = AtomicInteger()
+
+        @Volatile
+        private var shopIsDown = false
+
+        /** Вместо магазина — заглушка, которая считает сбросы данных. */
+        private val shop: HttpServer = HttpServer.create(InetSocketAddress("localhost", 0), 0).apply {
+            createContext("/internal/lab/reset") {
+                shopResets.incrementAndGet()
+                it.sendResponseHeaders(if (shopIsDown) 503 else 204, -1)
+                it.close()
+            }
+            start()
+        }
+
+        @JvmStatic
+        @DynamicPropertySource
+        fun shopUrl(registry: DynamicPropertyRegistry) {
+            registry.add("trainer.shop.url") { "http://localhost:${shop.address.port}" }
+        }
+    }
+}

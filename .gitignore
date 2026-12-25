@@ -1,0 +1,13 @@
+.gradle/
+build/
+.kotlin/
+node_modules/
+dist/
+.idea/
+*.iml
+.vscode/
+.DS_Store
+.env
+__pycache__/
+.pytest_cache/
+.venv/

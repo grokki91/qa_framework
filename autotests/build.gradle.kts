@@ -1,0 +1,38 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
+plugins {
+    kotlin("jvm") version "2.4.21"
+}
+
+dependencies {
+    testImplementation(platform("org.junit:junit-bom:6.1.3"))
+    testImplementation("org.junit.jupiter:junit-jupiter")
+    testImplementation("io.rest-assured:rest-assured:7.0.1")
+    testImplementation("io.rest-assured:json-path:7.0.1")
+    testImplementation("org.assertj:assertj-core:3.27.7")
+    testImplementation("com.fasterxml.jackson.core:jackson-databind:2.21.9")
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    testRuntimeOnly("org.slf4j:slf4j-nop:2.0.17")
+}
+
+// Проект собирается любой Java от 17 и новее
+kotlin {
+    compilerOptions.jvmTarget = JvmTarget.JVM_17
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+tasks.test {
+    useJUnitPlatform()
+
+    // Код тестов не менялся, но магазин снаружи мог измениться: каждый запуск должен быть настоящим
+    outputs.upToDateWhen { false }
+
+    testLogging {
+        events("passed", "failed", "skipped")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+    }
+}

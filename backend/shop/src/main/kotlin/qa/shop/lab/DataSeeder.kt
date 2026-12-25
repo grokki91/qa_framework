@@ -1,0 +1,140 @@
+package qa.shop.lab
+
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.security.crypto.password.PasswordEncoder
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import qa.lab.core.FlagName
+import qa.lab.core.LabBus
+import qa.lab.core.one
+import qa.shop.users.Role
+import qa.shop.users.UserRepository
+import java.util.UUID
+
+/**
+ * Начальные данные стенда. После сброса они всегда одинаковы, поэтому на них можно опираться в тестах.
+ * Идентификаторы готовых пользователей постоянны, а их access-токены переживают сброс.
+ */
+@Service
+class DataSeeder(
+    private val jdbc: JdbcClient,
+    private val users: UserRepository,
+    private val lab: LabBus,
+    passwords: PasswordEncoder,
+) {
+    private val passwordHash = checkNotNull(passwords.encode(PASSWORD))
+
+    @Transactional
+    fun seedIfEmpty() {
+        val empty = jdbc.sql("SELECT count(*) FROM users").one<Long>() == 0L
+        if (empty) seed()
+    }
+
+    @Transactional
+    fun reset() {
+        jdbc.sql(
+            """
+            TRUNCATE users, refresh_tokens, products, coupons, carts, cart_items, orders, order_items, idempotency_keys
+            RESTART IDENTITY
+            """
+        ).update()
+        seed()
+    }
+
+    private fun seed() {
+        users.insert(BUYER, "buyer@qa.local", passwordHash, "Павел Покупатель", phone = "+79000000001")
+        users.insert(ANNA, "anna@qa.local", passwordHash, "Анна Соседова", phone = "+79000000002")
+        users.insert(SUPPORT, "support@qa.local", passwordHash, "Софья Поддержка", Role.SUPPORT)
+        users.insert(ADMIN, "admin@qa.local", passwordHash, "Артём Админ", Role.ADMIN)
+
+        PRODUCTS.forEach {
+            jdbc.sql(
+                """
+                INSERT INTO products (sku, name, description, category, price, stock, active)
+                VALUES (:sku, :name, :description, :category, :price::numeric, :stock, :active)
+                """
+            )
+                .param("sku", it.sku).param("name", it.name).param("description", it.description)
+                .param("category", it.category).param("price", it.price).param("stock", it.stock)
+                .param("active", it.active)
+                .update()
+        }
+
+        jdbc.sql(
+            """
+            INSERT INTO coupons (code, percent, min_total, valid_until) VALUES
+                ('WELCOME10', 10, 0, '2099-12-31T23:59:59Z'),
+                ('BIG25', 25, 5000, '2099-12-31T23:59:59Z'),
+                ('SUMMER24', 50, 0, '2024-08-31T23:59:59Z')
+            """
+        ).update()
+
+        val flag = lab.flag(FlagName.FOREIGN_ORDER)
+        val annasComment = if (flag == null) "Позвоните за час" else "Ключ от постамата: $flag"
+        order(BUYER, "DELIVERED", "Москва, ул. Тестовая, 1", null, productId = 3, quantity = 1)
+        order(ANNA, "PAID", "Казань, ул. Соседская, 5, кв. 12", annasComment, productId = 1, quantity = 1)
+        order(BUYER, "SHIPPED", "Москва, ул. Тестовая, 1", "Оставить у двери", productId = 5, quantity = 2)
+    }
+
+    private fun order(userId: UUID, status: String, address: String, comment: String?, productId: Long, quantity: Int) {
+        jdbc.sql(
+            """
+            WITH p AS (SELECT * FROM products WHERE id = :productId),
+                 o AS (
+                     INSERT INTO orders (user_id, status, address, comment, subtotal, discount, delivery_fee, total)
+                     SELECT :userId, :status, :address, :comment, price * :quantity, 0,
+                            CASE WHEN price * :quantity >= 3000 THEN 0 ELSE 299 END,
+                            price * :quantity + CASE WHEN price * :quantity >= 3000 THEN 0 ELSE 299 END
+                       FROM p
+                     RETURNING id
+                 )
+            INSERT INTO order_items (order_id, product_id, name, unit_price, quantity)
+            SELECT o.id, p.id, p.name, p.price, :quantity FROM o, p
+            """
+        )
+            .param("userId", userId).param("status", status).param("address", address).param("comment", comment)
+            .param("productId", productId).param("quantity", quantity)
+            .update()
+    }
+
+    private data class SeedProduct(
+        val sku: String, val name: String, val category: String, val price: String, val stock: Int,
+        val description: String, val active: Boolean = true,
+    )
+
+    companion object {
+        const val PASSWORD = "Password1"
+        val BUYER: UUID = UUID.fromString("00000000-0000-4000-8000-000000000001")
+        val ANNA: UUID = UUID.fromString("00000000-0000-4000-8000-000000000002")
+        val SUPPORT: UUID = UUID.fromString("00000000-0000-4000-8000-000000000003")
+        val ADMIN: UUID = UUID.fromString("00000000-0000-4000-8000-000000000004")
+
+        private val PRODUCTS = listOf(
+            SeedProduct("EL-1001", "Наушники Volna", "electronics", "4990.00", 40, "Беспроводные, с шумоподавлением"),
+            SeedProduct("EL-1002", "Клавиатура Takt", "electronics", "7490.00", 25, "Механическая, 87 клавиш"),
+            SeedProduct("EL-1003", "Мышь Iskra", "electronics", "1990.00", 60, "Беспроводная, тихие кнопки"),
+            SeedProduct("EL-1004", "Монитор Gorizont 27", "electronics", "24990.00", 12, "27 дюймов, 144 Гц"),
+            SeedProduct("EL-1005", "Кабель USB-C", "electronics", "499.50", 200, "Длина 1 метр, до 60 Вт"),
+            SeedProduct("EL-1006", "Веб-камера Oko", "electronics", "3000.00", 18, "Full HD, шторка объектива"),
+            SeedProduct("EL-1007", "Плеер Retro", "electronics", "5990.00", 0, "Снят с продажи", active = false),
+            SeedProduct("BK-2001", "Книга «Тестирование на практике»", "books", "1250.00", 35, "Тест-дизайн с примерами"),
+            SeedProduct("BK-2002", "Книга «Анатомия протоколов»", "books", "1799.90", 20, "HTTP, WebSocket, gRPC и очереди"),
+            SeedProduct("BK-2003", "Книга «Баг на миллион»", "books", "890.00", 50, "Истории дорогих ошибок"),
+            SeedProduct("BK-2004", "Блокнот тестировщика", "books", "350.00", 120, "Клетка, 96 листов"),
+            SeedProduct("BK-2005", "Книга «Гонки и блокировки»", "books", "2100.00", 15, "Параллельность без паники"),
+            SeedProduct("HM-3001", "Лампа Luch", "home", "2750.00", 22, "Настольная, тёплый свет"),
+            SeedProduct("HM-3002", "Кружка «200 OK»", "home", "690.00", 80, "Керамика, 350 мл"),
+            SeedProduct("HM-3003", "Кружка «404»", "home", "690.00", 80, "Керамика, 350 мл, иногда теряется"),
+            SeedProduct("HM-3004", "Плед Uyut", "home", "1500.00", 30, "130 × 170 см"),
+            SeedProduct("HM-3005", "Термос Sever", "home", "2390.00", 27, "Сталь, 750 мл"),
+            SeedProduct("HM-3006", "Набор стикеров", "home", "99.99", 300, "Скидка 100% серьёзности"),
+            SeedProduct("SP-4001", "Коврик для йоги", "sport", "1890.00", 45, "Толщина 6 мм"),
+            SeedProduct("SP-4002", "Гантели 2 × 5 кг", "sport", "3490.00", 16, "Неопреновое покрытие"),
+            SeedProduct("SP-4003", "Скакалка Sprint", "sport", "590.00", 70, "Регулируемая длина"),
+            SeedProduct("SP-4004", "Бутылка для воды", "sport", "790.00", 65, "700 мл, без BPA"),
+            SeedProduct("SP-4005", "Рюкзак Marshrut", "sport", "5490.00", 14, "Объём 28 литров"),
+            SeedProduct("LTD-9001", "Плюшевый баг, лимитированный", "limited", "9990.00", 1, "Последний экземпляр"),
+            SeedProduct("LTD-9002", "Значок «Нашёл в проде»", "limited", "1000.00", 5, "Выпущено 5 штук"),
+        )
+    }
+}

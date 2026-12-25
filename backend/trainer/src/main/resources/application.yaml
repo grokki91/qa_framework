@@ -1,0 +1,34 @@
+spring:
+  application:
+    name: trainer
+  datasource:
+    url: ${TRAINER_DB_URL:jdbc:postgresql://localhost:5433/trainer}
+    username: ${TRAINER_DB_USER:trainer}
+    password: ${TRAINER_DB_PASSWORD:trainer}
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+  mvc:
+    problemdetails:
+      enabled: true
+  http:
+    clients:
+      connect-timeout: 2s
+      read-timeout: 15s
+
+server:
+  port: ${PORT:8090}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+trainer:
+  shop:
+    # Адрес внутри сети Docker и адрес, по которому магазин открывает пользователь
+    url: ${SHOP_URL:http://localhost:8080}
+    public-url: ${SHOP_PUBLIC_URL:http://localhost:8080}
+    lab-token: ${LAB_TOKEN:lab-internal}

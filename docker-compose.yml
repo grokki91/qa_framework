@@ -1,0 +1,82 @@
+name: qa-polygon
+
+# Магазин намеренно уязвим. Все порты открыты только на этом компьютере, не публикуйте стенд в сеть.
+
+services:
+  web:
+    build: web
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:80"
+    depends_on:
+      trainer:
+        condition: service_healthy
+
+  trainer:
+    build:
+      context: backend
+      target: trainer
+    environment:
+      PORT: 8090
+      TRAINER_DB_URL: jdbc:postgresql://postgres:5432/trainer
+      REDIS_HOST: redis
+      SHOP_URL: http://shop:8080
+      SHOP_PUBLIC_URL: http://localhost:${SHOP_PORT:-8080}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      shop:
+        condition: service_healthy
+    healthcheck: &java-health
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:$${PORT}/actuator/health"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+      start_period: 10s
+
+  shop:
+    build:
+      context: backend
+      target: shop
+    ports:
+      - "127.0.0.1:${SHOP_PORT:-8080}:8080"
+    environment:
+      PORT: 8080
+      SHOP_DB_URL: jdbc:postgresql://postgres:5432/shop
+      REDIS_HOST: redis
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck: *java-health
+
+  postgres:
+    image: postgres:18-alpine
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5433}:5432"
+    environment:
+      POSTGRES_PASSWORD: postgres
+    volumes:
+      - postgres:/var/lib/postgresql
+      - ./infra/postgres/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      # Проверка по TCP: пока идёт первичная настройка, сервер доступен только через сокет
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U trainer -d trainer"]
+      interval: 2s
+      timeout: 3s
+      retries: 40
+
+  redis:
+    image: redis:8-alpine
+    # Порт не открыт намеренно: здесь видно, какие дефекты включены
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  postgres:

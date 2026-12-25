@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import { api, type ChallengeStatus, type ChallengeSummary, type CheckType } from '../api'
-import { ErrorNote, PageTitle } from '../components'
+import { ErrorNote, PageTitle, sections } from '../components'
 import { useAction, useLoad } from '../hooks'
 
 export const levels = ['', 'Новичок', 'Уверенный', 'Продвинутый', 'Эксперт']
@@ -37,7 +37,7 @@ export function ChallengesPage() {
   return (
     <>
       <PageTitle title="Задания">
-        Каждое задание ломает магазин по-своему. Работайте в Postman, Swagger или своём коде, а тренажёр проверит результат.
+        Каждое задание ломает стенд по-своему. Работайте любыми инструментами или своим кодом, а тренажёр проверит результат.
       </PageTitle>
       <div className="progress">
         <div className="progress-track" role="img" aria-label={`Решено ${solved} из ${data.length}`}>
@@ -49,11 +49,11 @@ export function ChallengesPage() {
         )}
       </div>
       <ErrorNote>{reset.error}</ErrorNote>
-      {[1, 2, 3, 4].map(level => (
-        <section key={level} className="level">
-          <h2>{levels[level]}</h2>
+      {sections.map(section => (
+        <section key={section.id}>
+          <h2>{section.title}</h2>
           <ul className="rows">
-            {data.filter(c => c.level === level).map(c => <ChallengeRow key={c.id} challenge={c} />)}
+            {data.filter(c => c.section === section.id).map(c => <ChallengeRow key={c.id} challenge={c} />)}
           </ul>
         </section>
       ))}
@@ -73,7 +73,7 @@ function ChallengeRow({ challenge: c }: { challenge: ChallengeSummary }) {
         <span className="row-side">
           <span className={`status ${c.status.toLowerCase()}`}>{c.active && c.status !== 'SOLVED' ? 'Идёт сейчас' : statusLabels[c.status]}</span>
           <span className="muted">{c.status === 'SOLVED' ? `${c.score} из ${c.points}` : `${c.points} баллов`}</span>
-          <span className="muted">{checkLabels[c.checkType]}</span>
+          <span className="muted">{levels[c.level]}, {checkLabels[c.checkType]}</span>
         </span>
       </Link>
     </li>

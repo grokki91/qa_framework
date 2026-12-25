@@ -1,13 +1,21 @@
 {
   "info": {
-    "name": "QA-полигон: магазин",
-    "description": "REST API учебного магазина. Начните с запроса «Войти: покупатель»: токен сохранится сам и подставится в остальные запросы.\n\nПроверки в коллекции описывают исправную версию и покрывают только основной путь. Остальное — ваша работа.",
+    "name": "QA-полигон",
+    "description": "Магазин, доставка и RabbitMQ учебного стенда. Начните с запроса «Войти: покупатель»: токен сохранится сам и подставится в остальные запросы.\n\nПроверки в коллекции описывают исправную версию и покрывают только основной путь. Остальное — ваша работа.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
     {
       "key": "baseUrl",
       "value": "http://localhost:8080/api/v1"
+    },
+    {
+      "key": "deliveryUrl",
+      "value": "http://localhost:8082/api/v1"
+    },
+    {
+      "key": "rabbitUrl",
+      "value": "http://localhost:15672/api"
     },
     {
       "key": "password",
@@ -1293,6 +1301,337 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Статус 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Доставка",
+      "item": [
+        {
+          "name": "Статус доставки",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{deliveryUrl}}/deliveries/{{orderId}}",
+              "host": [
+                "{{deliveryUrl}}"
+              ],
+              "path": [
+                "deliveries",
+                "{{orderId}}"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "setTimeout(() => {}, 2000); // события приходят не мгновенно"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Письма по заказу",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{deliveryUrl}}/notifications?orderId={{orderId}}",
+              "host": [
+                "{{deliveryUrl}}"
+              ],
+              "path": [
+                "notifications"
+              ],
+              "query": [
+                {
+                  "key": "orderId",
+                  "value": "{{orderId}}"
+                }
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "RabbitMQ",
+      "item": [
+        {
+          "name": "Отправить уведомление",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{rabbitUrl}}/exchanges/%2F/notifications/publish",
+              "host": [
+                "{{rabbitUrl}}"
+              ],
+              "path": [
+                "exchanges",
+                "%2F",
+                "notifications",
+                "publish"
+              ]
+            },
+            "description": "Публикует сообщение через HTTP API RabbitMQ. Поле routed в ответе показывает, нашлась ли для него очередь.",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "qa",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "qa",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"routing_key\": \"email.test\",\n  \"payload_encoding\": \"string\",\n  \"properties\": {},\n  \"payload\": \"{\\\"notificationId\\\":\\\"postman-1\\\",\\\"channel\\\":\\\"email\\\",\\\"recipient\\\":\\\"friend@qa.local\\\",\\\"text\\\":\\\"Привет из Postman\\\"}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Взять задачу курьера",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{rabbitUrl}}/queues/%2F/courier.tasks/get",
+              "host": [
+                "{{rabbitUrl}}"
+              ],
+              "path": [
+                "queues",
+                "%2F",
+                "courier.tasks",
+                "get"
+              ]
+            },
+            "description": "Забирает одну задачу из очереди. Она появляется, когда заказ переведён в SHIPPED.",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "qa",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "qa",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"count\": 1,\n  \"ackmode\": \"ack_requeue_false\",\n  \"encoding\": \"auto\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ответить от имени курьера",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{rabbitUrl}}/exchanges/%2F/courier/publish",
+              "host": [
+                "{{rabbitUrl}}"
+              ],
+              "path": [
+                "exchanges",
+                "%2F",
+                "courier",
+                "publish"
+              ]
+            },
+            "description": "Подставьте taskId из задачи.",
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "qa",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "qa",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"routing_key\": \"result\",\n  \"payload_encoding\": \"string\",\n  \"properties\": {},\n  \"payload\": \"{\\\"taskId\\\":\\\"00000000-0000-0000-0000-000000000000\\\",\\\"status\\\":\\\"DELIVERED\\\"}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Недоставленные ответы курьеров",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{rabbitUrl}}/queues/%2F/courier.results.dlq/get",
+              "host": [
+                "{{rabbitUrl}}"
+              ],
+              "path": [
+                "queues",
+                "%2F",
+                "courier.results.dlq",
+                "get"
+              ]
+            },
+            "auth": {
+              "type": "basic",
+              "basic": [
+                {
+                  "key": "username",
+                  "value": "qa",
+                  "type": "string"
+                },
+                {
+                  "key": "password",
+                  "value": "qa",
+                  "type": "string"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"count\": 10,\n  \"ackmode\": \"ack_requeue_true\",\n  \"encoding\": \"auto\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 200', () => pm.response.to.have.status(200));"
                 ]
               }
             }

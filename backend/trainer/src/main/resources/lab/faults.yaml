@@ -1,101 +1,199 @@
 # Каталог дефектов. Идентификаторы совпадают с qa.lab.core.ShopFaults (это проверяет тест).
-- id: users.duplicate-email-case
+- section: REST
+  id: users.duplicate-email-case
   area: Авторизация
   requirement: AUTH-2
   title: Один email можно зарегистрировать дважды, поменяв регистр
   explanation: Регистрация сравнивает email с учётом регистра. `Buyer@qa.local` и `buyer@qa.local` становятся разными людьми.
-- id: users.mass-assignment
+- section: REST
+  id: users.mass-assignment
   area: Профиль
   requirement: USER-2
   title: Профиль принимает поле role
   explanation: "`PATCH /users/me` сохраняет роль из запроса. Любой покупатель может назначить себя администратором."
-- id: auth.login-enumeration
+- section: REST
+  id: auth.login-enumeration
   area: Авторизация
   requirement: AUTH-3
   title: Вход выдаёт, существует ли email
   explanation: Для незнакомого email приходит 404 `USER_NOT_FOUND`, а для неверного пароля — 401. По разнице можно собрать базу клиентов.
-- id: auth.refresh-reuse
+- section: REST
+  id: auth.refresh-reuse
   area: Авторизация
   requirement: AUTH-5
   title: Старый refresh-токен продолжает работать
   explanation: После обновления прежний токен не гасится. Украденный токен остаётся полезным неделю.
-- id: auth.logout-keeps-session
+- section: REST
+  id: auth.logout-keeps-session
   area: Авторизация
   requirement: AUTH-6
   title: Выход не завершает сессию
   explanation: После `POST /auth/logout` тот же refresh-токен выдаёт новую пару.
-- id: catalog.pagination-gap
+- section: REST
+  id: catalog.pagination-gap
   area: Каталог
   requirement: CAT-2
   title: Между первой и второй страницей теряется товар
   explanation: Со второй страницы смещение больше на единицу. Один товар не попадает ни на одну страницу, хотя `totalElements` его считает.
-- id: catalog.price-boundary
+- section: REST
+  id: catalog.price-boundary
   area: Каталог
   requirement: CAT-3
   title: maxPrice не включается в диапазон
   explanation: Используется строгое сравнение. Товар ровно за `maxPrice` пропадает из выдачи.
-- id: catalog.sort-as-text
+- section: REST
+  id: catalog.sort-as-text
   area: Каталог
   requirement: CAT-4
   title: Цена сортируется как текст
   explanation: "«1250.00» оказывается раньше «99.99», потому что сравниваются символы, а не числа."
-- id: catalog.error-leak
+- section: REST
+  id: catalog.error-leak
   area: Каталог
   requirement: CAT-6
   title: Ошибка сортировки раскрывает внутренности
   explanation: Неизвестное поле `sort` даёт 500 с текстом SQL, трассировкой и настройками.
-- id: catalog.lost-update
+- section: REST
+  id: catalog.lost-update
   area: Управление каталогом
   requirement: ADM-2
   title: Устаревший If-Match принимается
   explanation: Сервер требует заголовок, но не сверяет его. Второй администратор молча затирает правки первого.
-- id: cart.patch-quantity
+- section: REST
+  id: cart.patch-quantity
   area: Корзина
   requirement: CART-2
   title: При изменении количества нет проверки
   explanation: Проверка есть в `POST /cart/items`, но забыта в `PATCH`. Проходят ноль и отрицательные числа, итог уходит в минус.
-- id: cart.discount-truncated
+- section: REST
+  id: cart.discount-truncated
   area: Корзина
   requirement: CART-4
   title: Скидка обрезается, а не округляется
   explanation: Третий знак после запятой отбрасывается. 9,999 превращается в 9,99 вместо 10,00.
-- id: cart.expired-coupon
+- section: REST
+  id: cart.expired-coupon
   area: Корзина
   requirement: CART-5
   title: Просроченный купон действует
   explanation: Срок действия не проверяется ни при применении, ни при оформлении.
-- id: cart.free-delivery-boundary
+- section: REST
+  id: cart.free-delivery-boundary
   area: Корзина
   requirement: CART-7
   title: За доставку берут деньги при сумме ровно 3000
   explanation: Используется «больше» вместо «больше или равно».
-- id: orders.stock-race
+- section: REST
+  id: orders.stock-race
   area: Заказы
   requirement: ORD-2
   title: Один и тот же товар продаётся несколько раз
   explanation: Остаток проверяется отдельным запросом до списания. Одновременные заказы видят одно и то же число, и остаток становится отрицательным.
-- id: orders.idempotency-ttl
+- section: REST
+  id: orders.idempotency-ttl
   area: Заказы
   requirement: ORD-3
   title: Ключ идемпотентности забывается через 5 секунд
   explanation: Быстрый повтор защищён, а повтор после паузы создаёт второй заказ. По спецификации ключ живёт 24 часа.
-- id: orders.foreign-order
+- section: REST
+  id: orders.foreign-order
   area: Заказы
   requirement: ORD-4
   title: Можно открыть чужой заказ
   explanation: "`GET /orders/{id}` проверяет только наличие токена, но не владельца."
-- id: orders.cancel-shipped
+- section: REST
+  id: orders.cancel-shipped
   area: Заказы
   requirement: ORD-7
   title: Отменяется уже отправленный заказ
   explanation: Отмена разрешена для `ASSEMBLING` и `SHIPPED`. Товар едет к покупателю, а заказ отменён.
-- id: orders.stock-not-returned
+- section: REST
+  id: orders.stock-not-returned
   area: Заказы
   requirement: ORD-8
   title: Отмена не возвращает товар на склад
   explanation: Статус меняется, но остаток не растёт. Товар «исчезает» после каждой отмены.
-- id: orders.price-not-frozen
+- section: REST
+  id: orders.price-not-frozen
   area: Заказы
   requirement: ORD-9
   title: Старый заказ пересчитывается по новой цене
   explanation: "`GET /orders/{id}` берёт цену из каталога, а не из заказа. В списке заказов при этом остаётся прежняя сумма."
+- section: MESSAGING
+  id: events.random-key
+  area: События заказов
+  requirement: EVT-3
+  title: Ключ события не связан с заказом
+  explanation: Вместо номера заказа ключом стал `eventId`. События одного заказа попадают в разные партиции, и получатель может прочитать их не по порядку.
+- section: MESSAGING
+  id: events.wrong-total
+  area: События заказов
+  requirement: EVT-4
+  title: В событии сумма товаров вместо итога
+  explanation: В `order.total` уходит сумма без скидки и доставки. REST при этом отвечает верно, расхождение видно только при сравнении с Kafka.
+- section: MESSAGING
+  id: events.phantom-paid
+  area: События заказов
+  requirement: EVT-5
+  title: Отклонённая оплата публикует order.paid
+  explanation: Банк отказал, REST вернул 402, но событие об оплате всё равно ушло. Склад начнёт собирать неоплаченный заказ.
+- section: MESSAGING
+  id: supply.duplicate-applied
+  area: Приёмка поставок
+  requirement: SUP-2
+  title: Повтор поставки применяется ещё раз
+  explanation: Сервис не проверяет `supplyId`. Любой повтор сообщения увеличивает остаток.
+- section: MESSAGING
+  id: supply.poison-blocks
+  area: Приёмка поставок
+  requirement: SUP-3
+  title: Нечитаемое сообщение останавливает приёмку
+  explanation: Сообщение не уходит в DLT, а повторяется бесконечно. Все следующие поставки ждут за ним.
+- section: MESSAGING
+  id: supply.error-lost
+  area: Приёмка поставок
+  requirement: SUP-4
+  title: Отклонённая поставка исчезает
+  explanation: Поставка с неизвестным артикулом или неверным количеством не применяется и не попадает в DLT. О потере никто не узнает.
+- section: MESSAGING
+  id: supply.strict-schema
+  area: Приёмка поставок
+  requirement: SUP-5
+  title: Лишнее поле ломает приёмку
+  explanation: Поставщик добавил новое поле, и сообщения стали уходить в DLT. Обратная совместимость нарушена.
+- section: MESSAGING
+  id: notify.unroutable
+  area: Уведомления
+  requirement: NTF-1
+  title: Письмо об отмене никуда не попадает
+  explanation: "Для отмены используется ключ `mail.order-cancelled`, а очередь связана с `email.#`. Обменник молча выбрасывает сообщение."
+- section: MESSAGING
+  id: notify.duplicate-sent
+  area: Уведомления
+  requirement: NTF-3
+  title: Повторное сообщение отправляется ещё раз
+  explanation: Получатель не проверяет `notificationId`. При повторной доставке клиент получает два одинаковых письма.
+- section: MESSAGING
+  id: notify.no-dead-letter
+  area: Уведомления
+  requirement: NTF-4
+  title: После третьей неудачи письмо исчезает
+  explanation: Последняя неудачная попытка просто подтверждается. В `notifications.dlq` ничего не появляется.
+- section: MESSAGING
+  id: delivery.stale-event
+  area: Доставка
+  requirement: DLV-3
+  title: Старое событие откатывает доставку
+  explanation: Сервис не сравнивает `sequence`. Опоздавшее `order.paid` возвращает уехавшую доставку в `PREPARING`.
+- section: MESSAGING
+  id: delivery.duplicate-task
+  area: Доставка
+  requirement: DLV-2
+  title: Повтор события отправляет второго курьера
+  explanation: Повторное `order.shipped` с тем же `eventId` создаёт новую задачу. К одному покупателю едут двое.
+- section: MESSAGING
+  id: courier.trusts-order-id
+  area: Курьеры
+  requirement: CUR-3
+  title: Можно закрыть чужой заказ без задачи
+  explanation: Если `taskId` неизвестен, сервис верит номеру заказа из сообщения. Так «доставляется» даже неоплаченный заказ.

@@ -1,4 +1,5 @@
 id: last-item
+section: REST
 level: 3
 title: Последний экземпляр
 tags: [REST, гонки, параллельность]

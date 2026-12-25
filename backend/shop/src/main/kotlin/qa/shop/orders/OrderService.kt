@@ -5,6 +5,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import qa.lab.core.EvidenceType
 import qa.lab.core.LabBus
+import qa.lab.core.MessagingFaults
 import qa.lab.core.ShopFaults
 import qa.shop.cart.CartItem
 import qa.shop.cart.CartRepository
@@ -20,6 +21,7 @@ import qa.shop.common.sha256
 import qa.shop.common.unprocessable
 import qa.shop.config.ShopProperties
 import qa.shop.config.recordAfterCommit
+import qa.shop.messaging.OrderEvents
 import qa.shop.users.User
 import java.math.BigDecimal
 import java.time.OffsetDateTime
@@ -36,6 +38,7 @@ class OrderService(
     private val pricing: Pricing,
     private val lab: LabBus,
     private val properties: ShopProperties,
+    private val events: OrderEvents,
 ) {
     @Transactional
     fun place(user: User, address: String, comment: String?, idempotencyKey: String?): PlacedOrder {
@@ -61,8 +64,10 @@ class OrderService(
         carts.clear(user.id)
         if (idempotencyKey != null) orders.saveIdempotencyKey(user.id, idempotencyKey, requestHash, orderId)
 
+        val order = checkNotNull(orders.find(orderId))
+        events.statusChanged(order)
         recordEvidence(items, coupon, totals, repeatedKey = previous != null)
-        return PlacedOrder(details(checkNotNull(orders.find(orderId))), replayed = false)
+        return PlacedOrder(details(order), replayed = false)
     }
 
     /** Чужой заказ неотличим от несуществующего. Сотрудники видят заказ без личного комментария покупателя. */
@@ -86,6 +91,7 @@ class OrderService(
         val order = ownForUpdate(user, orderId)
         if (order.status != OrderStatus.NEW) throw invalidTransition(order.status, OrderStatus.PAID)
         if (cardNumber != ACCEPTED_CARD) {
+            events.paymentDeclined(order)
             throw ApiException(HttpStatus.PAYMENT_REQUIRED, "PAYMENT_DECLINED", "Банк отклонил оплату")
         }
         return changeStatus(order, OrderStatus.PAID)
@@ -111,12 +117,27 @@ class OrderService(
     fun advance(orderId: Long, target: OrderStatus): OrderDetails {
         val order = orders.findForUpdate(orderId) ?: throw orderNotFound(orderId)
         if (order.status.nextByStaff() != target) throw invalidTransition(order.status, target)
-        return changeStatus(order.copy(comment = null), target)
+        return changeStatus(order, target).let { it.copy(order = it.order.copy(comment = null)) }
+    }
+
+    /** Курьер отдал заказ. Опоздавшие и лишние сообщения ничего не меняют. */
+    @Transactional
+    fun completeDelivery(orderId: Long) {
+        val order = orders.findForUpdate(orderId) ?: return
+        val shipped = order.status == OrderStatus.SHIPPED
+        val notShippedYet = order.status in setOf(OrderStatus.NEW, OrderStatus.PAID, OrderStatus.ASSEMBLING)
+        if (!shipped) {
+            if (!notShippedYet || !lab.isFaultOn(MessagingFaults.COURIER_TRUSTED)) return
+            lab.recordAfterCommit(EvidenceType.DELIVERED_WITHOUT_SHIPPING)
+        }
+        changeStatus(order, OrderStatus.DELIVERED)
     }
 
     private fun changeStatus(order: Order, status: OrderStatus): OrderDetails {
         orders.setStatus(order.id, status)
-        return details(order.copy(status = status))
+        val changed = order.copy(status = status)
+        events.statusChanged(changed)
+        return details(changed)
     }
 
     private fun takeStock(items: List<CartItem>) {

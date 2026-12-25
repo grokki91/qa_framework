@@ -1,4 +1,5 @@
 id: forgetful-key
+section: REST
 level: 4
 title: Забывчивый ключ
 tags: [REST, идемпотентность, время]

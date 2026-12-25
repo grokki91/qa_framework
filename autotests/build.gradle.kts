@@ -11,6 +11,9 @@ dependencies {
     testImplementation("io.rest-assured:json-path:7.0.1")
     testImplementation("org.assertj:assertj-core:3.27.7")
     testImplementation("com.fasterxml.jackson.core:jackson-databind:2.21.9")
+    testImplementation("org.apache.kafka:kafka-clients:4.4.0")
+    testImplementation("com.rabbitmq:amqp-client:5.27.1")
+    testImplementation("org.awaitility:awaitility:4.4.1")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     testRuntimeOnly("org.slf4j:slf4j-nop:2.0.17")
 }

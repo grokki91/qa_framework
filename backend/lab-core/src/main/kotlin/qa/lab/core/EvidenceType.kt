@@ -9,8 +9,15 @@ object EvidenceType {
     const val OVERSOLD = "oversold"
     const val DUPLICATE_BY_KEY = "duplicate-by-key"
 
+    const val SUPPLY_APPLIED_TWICE = "supply-applied-twice"
+    const val INTAKE_BLOCKED = "intake-blocked"
+    const val NOTIFICATION_LOST = "notification-lost"
+    const val DELIVERY_ROLLED_BACK = "delivery-rolled-back"
+    const val DELIVERED_WITHOUT_SHIPPING = "delivered-without-shipping"
+
     val ALL: Set<String> = setOf(
         EXPIRED_COUPON_ORDER, NON_POSITIVE_TOTAL, ZOMBIE_SESSION, SELF_MADE_ADMIN, OVERSOLD, DUPLICATE_BY_KEY,
+        SUPPLY_APPLIED_TWICE, INTAKE_BLOCKED, NOTIFICATION_LOST, DELIVERY_ROLLED_BACK, DELIVERED_WITHOUT_SHIPPING,
     )
 }
 
@@ -18,6 +25,7 @@ object EvidenceType {
 object FlagName {
     const val FOREIGN_ORDER = "foreign-order"
     const val ERROR_LEAK = "error-leak"
+    const val PHANTOM_PAID = "phantom-paid"
 
-    val ALL: Set<String> = setOf(FOREIGN_ORDER, ERROR_LEAK)
+    val ALL: Set<String> = setOf(FOREIGN_ORDER, ERROR_LEAK, PHANTOM_PAID)
 }

@@ -6,6 +6,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import qa.lab.core.FlagName
 import qa.lab.core.LabBus
+import qa.lab.core.WorldGuard
 import qa.lab.core.one
 import qa.shop.users.Role
 import qa.shop.users.UserRepository
@@ -20,6 +21,7 @@ class DataSeeder(
     private val jdbc: JdbcClient,
     private val users: UserRepository,
     private val lab: LabBus,
+    private val guard: WorldGuard,
     passwords: PasswordEncoder,
 ) {
     private val passwordHash = checkNotNull(passwords.encode(PASSWORD))
@@ -32,9 +34,11 @@ class DataSeeder(
 
     @Transactional
     fun reset() {
+        guard.waitForHandlers()
         jdbc.sql(
             """
-            TRUNCATE users, refresh_tokens, products, coupons, carts, cart_items, orders, order_items, idempotency_keys
+            TRUNCATE users, refresh_tokens, products, coupons, carts, cart_items, orders, order_items, idempotency_keys,
+                     outbox, supplies
             RESTART IDENTITY
             """
         ).update()

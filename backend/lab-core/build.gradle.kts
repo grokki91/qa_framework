@@ -5,4 +5,7 @@ plugins {
 dependencies {
     api("org.springframework.boot:spring-boot-starter-jdbc")
     api("org.springframework.boot:spring-boot-starter-data-redis")
+
+    // Нужны только сервисам, которые обмениваются сообщениями; тренажёр обходится без Kafka
+    compileOnly("org.springframework.boot:spring-boot-starter-kafka")
 }

@@ -18,14 +18,14 @@ import java.security.MessageDigest
 @RestController
 @RequestMapping("/internal/lab")
 @Hidden
-class LabController(private val seeder: DataSeeder, private val properties: ShopProperties) {
+class LabController(private val stand: StandReset, private val properties: ShopProperties) {
 
     @PostMapping("/reset")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     fun reset(@RequestHeader("X-Lab-Token", required = false) token: String?) {
         val valid = token != null && MessageDigest.isEqual(token.toByteArray(), properties.lab.token.toByteArray())
         if (!valid) throw notFound("NOT_FOUND", "Ресурс не найден")
-        seeder.reset()
+        stand.reset()
     }
 }
 

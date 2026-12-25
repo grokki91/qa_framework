@@ -71,9 +71,9 @@ class TestRunService(
     data class NextStep(val position: Int, val total: Int, val label: String)
 
     @Transactional
-    fun start(challengeId: String?): Started {
+    fun start(challengeId: String?, section: Section? = null): Started {
         val faultIds = if (challengeId == null) {
-            catalog.faults.map { it.id }.shuffled(SecureRandom())
+            catalog.faultIds(section).shuffled(SecureRandom())
         } else {
             val challenge = challenges.find(challengeId)
             if (challenge.check.type != CheckType.AUTOTEST) throw badRequest("Задание $challengeId проверяется не автотестами")
@@ -203,8 +203,11 @@ class RunnerController(private val service: TestRunService) {
 
     /** Ответ: `<id прогона> <число шагов>`. */
     @PostMapping("/start")
-    fun start(@RequestParam(required = false) challenge: String?): String =
-        service.start(challenge).let { "${it.id} ${it.steps}" }
+    fun start(
+        @RequestParam(required = false) challenge: String?,
+        @RequestParam(required = false) section: Section?,
+    ): String =
+        service.start(challenge, section).let { "${it.id} ${it.steps}" }
 
     /** Ответ: `STEP|номер|всего|название` или `DONE`. */
     @PostMapping("/{id}/next")

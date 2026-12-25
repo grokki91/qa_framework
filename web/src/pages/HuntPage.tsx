@@ -1,6 +1,6 @@
 import { useState } from 'react'
-import { api, type Hunt } from '../api'
-import { ErrorNote, InlineText, PageTitle, formatDate, plural } from '../components'
+import { api, type Hunt, type Section } from '../api'
+import { ErrorNote, InlineText, PageTitle, formatDate, plural, sections } from '../components'
 import { useAction, useLoad, useStand } from '../hooks'
 
 export function HuntPage() {
@@ -10,7 +10,7 @@ export function HuntPage() {
   return (
     <>
       <PageTitle title="Слепая охота">
-        Тренажёр прячет в магазине случайные дефекты и не говорит какие. Найдите расхождения со спецификацией и назовите нарушенные требования.
+        Тренажёр прячет на стенде случайные дефекты и не говорит какие. Найдите расхождения со спецификацией и назовите нарушенные требования.
       </PageTitle>
       {active ? <ActiveHunt hunt={active} onChange={reload} /> : <StartHunt onStart={reload} />}
       <History hunts={data.filter(h => h.status !== 'ACTIVE')} />
@@ -20,10 +20,11 @@ export function HuntPage() {
 
 function StartHunt({ onStart }: { onStart: () => Promise<void> }) {
   const [count, setCount] = useState(3)
+  const [section, setSection] = useState<Section | null>(null)
   const stand = useStand()
   const action = useAction()
   const start = () => action.run(async () => {
-    await api.startHunt(count)
+    await api.startHunt(count, section)
     await Promise.all([onStart(), stand.reload()])
   })
   return (
@@ -34,7 +35,13 @@ function StartHunt({ onStart }: { onStart: () => Promise<void> }) {
           <label key={n}><input type="radio" name="count" checked={count === n} onChange={() => setCount(n)} /><span>{n}</span></label>
         ))}
       </fieldset>
-      <p className="muted">Данные магазина вернутся к начальным, текущее задание остановится.</p>
+      <fieldset className="choice">
+        <legend>Где искать</legend>
+        {[{ id: null, title: 'Везде' }, ...sections].map(s => (
+          <label key={s.title}><input type="radio" name="section" checked={section === s.id} onChange={() => setSection(s.id)} /><span>{s.title}</span></label>
+        ))}
+      </fieldset>
+      <p className="muted">Данные стенда вернутся к начальным, текущее задание остановится.</p>
       <button type="button" className="button primary" disabled={action.busy} onClick={start}>Начать охоту</button>
       <ErrorNote>{action.error}</ErrorNote>
     </section>

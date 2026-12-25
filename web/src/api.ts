@@ -2,16 +2,29 @@ export type CheckType = 'EVIDENCE' | 'FLAG' | 'ANSWER' | 'AUTOTEST'
 export type ChallengeStatus = 'NEW' | 'IN_PROGRESS' | 'SOLVED' | 'GAVE_UP'
 export type LabMode = 'CLEAN' | 'FREE' | 'CHALLENGE' | 'HUNT' | 'TEST_RUN'
 
+export type Section = 'REST' | 'MESSAGING'
+
+export interface Links {
+  shop: string
+  delivery: string
+  kafkaConsole: string
+  rabbitConsole: string
+  kafka: string
+  rabbit: string
+  postgres: string
+}
+
 export interface Stand {
   mode: LabMode
   ref: string | null
   title: string
   faultIds: string[] | null
-  shopUrl: string
-  shopHealthy: boolean
+  links: Links
+  unavailable: string[]
 }
 
 export interface Fault {
+  section: Section
   id: string
   area: string
   requirement: string
@@ -21,6 +34,7 @@ export interface Fault {
 
 export interface ChallengeSummary {
   id: string
+  section: Section
   level: number
   title: string
   summary: string
@@ -42,6 +56,7 @@ export interface Challenge {
 }
 
 export interface RequirementArea {
+  section: Section
   area: string
   items: { id: string; text: string }[]
 }
@@ -116,7 +131,7 @@ export const api = {
   resetProgress: () => post<void>('/challenges/reset-progress'),
 
   hunts: () => get<Hunt[]>('/hunts'),
-  startHunt: (count: number) => post<Hunt>('/hunts', { count }),
+  startHunt: (count: number, section: Section | null) => post<Hunt>('/hunts', { count, section }),
   report: (id: number, requirementId: string) => post<Hunt>(`/hunts/${id}/reports`, { requirementId }),
   finishHunt: (id: number) => post<Hunt>(`/hunts/${id}/finish`),
 

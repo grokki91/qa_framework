@@ -6,4 +6,4 @@ dependencyResolutionManagement {
     }
 }
 
-include("lab-core", "shop", "trainer")
+include("lab-core", "shop", "delivery", "trainer")

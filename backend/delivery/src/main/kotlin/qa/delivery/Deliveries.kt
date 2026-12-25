@@ -1,0 +1,175 @@
+package qa.delivery
+
+import org.apache.kafka.clients.consumer.ConsumerRecord
+import org.apache.kafka.clients.producer.ProducerRecord
+import org.springframework.http.HttpStatus
+import org.springframework.jdbc.core.simple.JdbcClient
+import org.springframework.kafka.annotation.KafkaListener
+import org.springframework.kafka.core.KafkaTemplate
+import org.springframework.stereotype.Component
+import org.springframework.stereotype.Repository
+import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionSynchronization
+import org.springframework.transaction.support.TransactionSynchronizationManager
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
+import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RestController
+import org.springframework.web.server.ResponseStatusException
+import io.swagger.v3.oas.annotations.tags.Tag
+import qa.lab.core.EvidenceType
+import qa.lab.core.LabBus
+import qa.lab.core.MessageHeaders
+import qa.lab.core.MessagingFaults
+import qa.lab.core.Rabbit
+import qa.lab.core.Topics
+import qa.lab.core.WorldGuard
+import qa.lab.core.oneOrNull
+import tools.jackson.core.JacksonException
+import tools.jackson.databind.ObjectMapper
+import java.math.BigDecimal
+import java.time.OffsetDateTime
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+
+/** Порядок важен: по нему видно, что доставка «поехала назад». */
+enum class DeliveryStatus { AWAITING_PAYMENT, PREPARING, IN_TRANSIT, DELIVERED, CANCELLED }
+
+data class Delivery(
+    val orderId: Long,
+    val status: DeliveryStatus,
+    val address: String,
+    val lastSequence: Int,
+    val taskId: UUID?,
+    val updatedAt: OffsetDateTime,
+)
+
+/** Событие магазина. Сервис описывает только те поля, которые ему нужны, остальные пропускает. */
+data class OrderEvent(val eventId: UUID, val eventType: String, val sequence: Int, val order: OrderSnapshot)
+
+data class OrderSnapshot(
+    val id: Long, val total: BigDecimal, val address: String, val customerEmail: String, val customerPhone: String?,
+)
+
+/** Задача в очереди `courier.tasks`. */
+data class CourierTask(val taskId: UUID, val orderId: Long, val address: String)
+
+@Repository
+class DeliveryRepository(private val jdbc: JdbcClient) {
+
+    fun find(orderId: Long): Delivery? =
+        jdbc.sql("SELECT * FROM deliveries WHERE order_id = :id").param("id", orderId).oneOrNull<Delivery>()
+
+    fun findByTask(taskId: UUID): Delivery? =
+        jdbc.sql("SELECT * FROM deliveries WHERE task_id = :id").param("id", taskId).oneOrNull<Delivery>()
+
+    fun save(orderId: Long, status: DeliveryStatus, address: String, sequence: Int) {
+        jdbc.sql(
+            """
+            INSERT INTO deliveries (order_id, status, address, last_sequence) VALUES (:id, :status, :address, :sequence)
+            ON CONFLICT (order_id) DO UPDATE
+               SET status = excluded.status, address = excluded.address, updated_at = now(),
+                   last_sequence = greatest(deliveries.last_sequence, excluded.last_sequence)
+            """
+        ).param("id", orderId).param("status", status.name).param("address", address).param("sequence", sequence).update()
+    }
+
+    fun assignTask(orderId: Long, taskId: UUID) {
+        jdbc.sql("UPDATE deliveries SET task_id = :task WHERE order_id = :id").param("task", taskId).param("id", orderId).update()
+    }
+
+    /** @return false, если событие уже обработано */
+    fun markProcessed(eventId: UUID): Boolean =
+        jdbc.sql("INSERT INTO processed_events (event_id) VALUES (:id) ON CONFLICT DO NOTHING").param("id", eventId).update() == 1
+}
+
+/** Ведёт доставку по событиям заказа и ставит задачи курьерам. */
+@Component
+class OrderEventsListener(
+    private val deliveries: DeliveryRepository,
+    private val notifications: NotificationSender,
+    private val rabbit: RabbitSender,
+    private val kafka: KafkaTemplate<String, String>,
+    private val mapper: ObjectMapper,
+    private val lab: LabBus,
+    private val guard: WorldGuard,
+) {
+    @KafkaListener(topics = [Topics.ORDERS], groupId = "delivery")
+    @Transactional
+    fun receive(record: ConsumerRecord<String, String?>) {
+        if (!guard.enter(record.timestamp())) return
+        val event: OrderEvent
+        val status: DeliveryStatus
+        try {
+            event = mapper.readValue(record.value().orEmpty(), OrderEvent::class.java)
+            status = statusFor(event.eventType) ?: return sendToDeadLetters(record, "Неизвестный eventType ${event.eventType}")
+        } catch (_: JacksonException) {
+            return sendToDeadLetters(record, "Событие не читается")
+        }
+
+        if (!deliveries.markProcessed(event.eventId)) {
+            // Дефект: повтор события снова отправляет курьера
+            if (status == DeliveryStatus.IN_TRANSIT && lab.isFaultOn(MessagingFaults.DUPLICATE_TASK)) sendCourier(event, UUID.randomUUID())
+            return
+        }
+
+        val current = deliveries.find(event.order.id)
+        if (current != null && event.sequence <= current.lastSequence) {
+            if (!lab.isFaultOn(MessagingFaults.STALE_EVENT)) return
+            // Дефект: устаревшее событие перезаписывает более новое состояние
+            deliveries.save(event.order.id, status, event.order.address, event.sequence)
+            if (status < current.status) recordAfterCommit(EvidenceType.DELIVERY_ROLLED_BACK)
+            return
+        }
+
+        deliveries.save(event.order.id, status, event.order.address, event.sequence)
+        if (status == DeliveryStatus.IN_TRANSIT) sendCourier(event, event.eventId)
+        notifications.orderChanged(event)
+    }
+
+    private fun sendCourier(event: OrderEvent, taskId: UUID) {
+        deliveries.assignTask(event.order.id, taskId)
+        val task = CourierTask(taskId, event.order.id, event.order.address)
+        rabbit.publish(Rabbit.COURIER, Rabbit.TASK_KEY, taskId.toString(), task)
+    }
+
+    private fun statusFor(eventType: String): DeliveryStatus? = when (eventType) {
+        "order.created" -> DeliveryStatus.AWAITING_PAYMENT
+        "order.paid", "order.assembling" -> DeliveryStatus.PREPARING
+        "order.shipped" -> DeliveryStatus.IN_TRANSIT
+        "order.delivered" -> DeliveryStatus.DELIVERED
+        "order.cancelled" -> DeliveryStatus.CANCELLED
+        else -> null
+    }
+
+    private fun sendToDeadLetters(record: ConsumerRecord<String, String?>, reason: String) {
+        val copy = ProducerRecord<String, String>(Topics.ORDERS_DLT, record.key(), record.value())
+        copy.headers()
+            .add(MessageHeaders.ERROR_CODE, "MALFORMED_MESSAGE".toByteArray())
+            .add(MessageHeaders.ERROR_MESSAGE, reason.toByteArray())
+        kafka.send(copy).get(10, TimeUnit.SECONDS)
+    }
+
+    private fun recordAfterCommit(type: String) {
+        TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
+            override fun afterCommit() = lab.recordEvidence(type)
+        })
+    }
+}
+
+data class DeliveryResponse(
+    val orderId: Long, val status: DeliveryStatus, val address: String, val lastSequence: Int, val courierTaskId: UUID?, val updatedAt: OffsetDateTime,
+) {
+    constructor(d: Delivery) : this(d.orderId, d.status, d.address, d.lastSequence, d.taskId, d.updatedAt)
+}
+
+@RestController
+@RequestMapping("/api/v1/deliveries")
+@Tag(name = "Доставки")
+class DeliveryController(private val deliveries: DeliveryRepository) {
+
+    @GetMapping("/{orderId}")
+    fun get(@PathVariable orderId: Long): DeliveryResponse =
+        deliveries.find(orderId)?.let(::DeliveryResponse)
+            ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Доставки по заказу $orderId нет")
+}

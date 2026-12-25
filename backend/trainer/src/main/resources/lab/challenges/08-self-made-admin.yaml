@@ -1,4 +1,5 @@
 id: self-made-admin
+section: REST
 level: 3
 title: Сам себе администратор
 tags: [REST, безопасность, mass assignment]

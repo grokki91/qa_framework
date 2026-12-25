@@ -1,12 +1,12 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
 import { api, type Challenge, type CheckType } from '../api'
-import { Command, ErrorNote, InlineText, Text } from '../components'
+import { Command, ErrorNote, InlineText, Text, ToolLink } from '../components'
 import { useAction, useLoad, useStand } from '../hooks'
 import { checkLabels, levels, statusLabels } from './ChallengesPage'
 
 const howChecked: Record<CheckType, string> = {
-  EVIDENCE: 'Ничего вводить не нужно. Как только магазин заметит нужное событие, задание засчитается.',
+  EVIDENCE: 'Ничего вводить не нужно. Как только стенд заметит нужное событие, задание засчитается.',
   FLAG: 'Найдите в системе флаг вида QA{...} и введите его сюда.',
   ANSWER: 'Введите найденное значение.',
   AUTOTEST: 'Запустите проверку своих тестов командой из папки проекта с тестами. Результат появится здесь.',
@@ -77,7 +77,14 @@ export function ChallengePage() {
               {c.active ? 'Запустить заново' : 'Запустить задание'}
             </button>
             <p className="links">
-              <a href={`${stand.data?.shopUrl}/swagger-ui.html`} target="_blank" rel="noreferrer">Swagger магазина</a>
+              <ToolLink to="shop" path="/swagger-ui.html">Swagger магазина</ToolLink>
+              {c.section === 'MESSAGING' && (
+                <>
+                  <ToolLink to="delivery" path="/swagger-ui.html">Swagger доставки</ToolLink>
+                  <ToolLink to="kafkaConsole">Консоль Kafka</ToolLink>
+                  <ToolLink to="rabbitConsole">Консоль RabbitMQ</ToolLink>
+                </>
+              )}
               <Link to="/stand">Учётные записи и адреса</Link>
               <Link to="/spec">Спецификация</Link>
             </p>

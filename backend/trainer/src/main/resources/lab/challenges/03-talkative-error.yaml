@@ -1,4 +1,5 @@
 id: talkative-error
+section: REST
 level: 1
 title: Говорливая ошибка
 tags: [REST, безопасность, негативные тесты]

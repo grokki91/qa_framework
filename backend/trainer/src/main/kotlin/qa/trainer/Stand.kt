@@ -15,8 +15,9 @@ data class StandView(
     val title: String,
     /** Список виден только в свободном режиме: в остальных это был бы спойлер. */
     val faultIds: Set<String>?,
-    val shopUrl: String,
-    val shopHealthy: Boolean,
+    val links: TrainerProperties.Links,
+    /** Сервисы, которые не отвечают. */
+    val unavailable: List<String>,
 )
 
 data class FaultSelection(val faultIds: Set<String>)
@@ -26,7 +27,7 @@ data class FaultSelection(val faultIds: Set<String>)
 class StandController(
     private val lab: LabControl,
     private val catalog: LabCatalog,
-    private val shop: ShopClient,
+    private val stand: StandClient,
     private val properties: TrainerProperties,
 ) {
     @GetMapping("/stand")
@@ -42,7 +43,7 @@ class StandController(
         return StandView(
             state.mode, state.ref, title,
             state.faultIds.takeIf { state.mode == LabMode.FREE || state.mode == LabMode.CLEAN },
-            properties.shop.publicUrl, shop.isHealthy(),
+            properties.links, stand.unavailable(),
         )
     }
 
@@ -55,7 +56,7 @@ class StandController(
     /** Возвращает начальные данные, не меняя режим и включённые дефекты. */
     @PostMapping("/stand/reset-data")
     @ResponseStatus(HttpStatus.NO_CONTENT)
-    fun resetData() = shop.resetData()
+    fun resetData() = stand.resetData()
 
     @GetMapping("/requirements")
     fun requirements() = catalog.requirements

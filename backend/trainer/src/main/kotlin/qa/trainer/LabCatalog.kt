@@ -5,6 +5,7 @@ import org.springframework.core.io.support.PathMatchingResourcePatternResolver
 import org.springframework.stereotype.Component
 import qa.lab.core.EvidenceType
 import qa.lab.core.FlagName
+import qa.lab.core.MessagingFaults
 import qa.lab.core.ShopFaults
 import tools.jackson.dataformat.yaml.YAMLMapper
 import tools.jackson.module.kotlin.kotlinModule
@@ -12,9 +13,12 @@ import tools.jackson.module.kotlin.readValue
 
 data class Requirement(val id: String, val text: String)
 
-data class RequirementArea(val area: String, val items: List<Requirement>)
+/** Раздел тренажёра. По нему делятся задания, охота и прогоны автотестов. */
+enum class Section { REST, MESSAGING }
 
-data class Fault(val id: String, val area: String, val requirement: String, val title: String, val explanation: String)
+data class RequirementArea(val section: Section, val area: String, val items: List<Requirement>)
+
+data class Fault(val section: Section, val id: String, val area: String, val requirement: String, val title: String, val explanation: String)
 
 enum class CheckType {
     /** Сервис сам замечает нужное событие. */
@@ -34,6 +38,7 @@ data class Check(val type: CheckType, val evidence: String? = null, val flag: St
 
 data class Challenge(
     val id: String,
+    val section: Section,
     val level: Int,
     val title: String,
     val tags: List<String>,
@@ -66,14 +71,18 @@ class LabCatalog {
     private val requirementIds = requirements.flatMap { it.items }.map { it.id }.toSet()
 
     init {
-        val faultIds = faultsById.keys
-        require(faultIds == ShopFaults.ALL) {
-            "faults.yaml не совпадает с кодом: лишние ${faultIds - ShopFaults.ALL}, нет ${ShopFaults.ALL - faultIds}"
+        val inCode = ShopFaults.ALL + MessagingFaults.ALL
+        val described = faultsById.keys
+        require(described == inCode) {
+            "faults.yaml не совпадает с кодом: лишние ${described - inCode}, нет ${inCode - described}"
         }
         faults.forEach { require(it.requirement in requirementIds) { "${it.id}: неизвестное требование ${it.requirement}" } }
         require(challengesById.size == challenges.size) { "Повторяются идентификаторы заданий" }
         challenges.forEach(::validate)
     }
+
+    /** Дефекты раздела или все, если раздел не указан. */
+    fun faultIds(section: Section?): List<String> = faults.filter { section == null || it.section == section }.map { it.id }
 
     fun fault(id: String): Fault = faultsById.getValue(id)
     fun hasFault(id: String): Boolean = id in faultsById

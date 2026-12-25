@@ -1,4 +1,5 @@
 id: foreign-order
+section: REST
 level: 2
 title: Чужой заказ
 tags: [REST, безопасность, IDOR]

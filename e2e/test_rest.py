@@ -1,86 +1,18 @@
-"""Осторожно, спойлеры: решает все задания первого этапа на запущенном стенде.
+"""Осторожно, спойлеры: решает задания раздела REST и проверяет режимы тренажёра.
 
 Доказывает, что каждое задание проходимо через открытые интерфейсы и что тренажёр это замечает.
-Запуск: docker compose up -d --build --wait && pytest e2e/test_stage1.py
+Запуск: docker compose up -d --build --wait && pytest e2e
 """
-import os
 import re
-import subprocess
 import sys
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import pytest
 import requests
 
-WEB = os.environ.get("WEB_URL", "http://localhost:3000")
-SHOP = os.environ.get("SHOP_URL", "http://localhost:8080")
-API = f"{SHOP}/api/v1"
-ROOT = Path(__file__).resolve().parent.parent
-
-
-# --- помощники ---------------------------------------------------------------
-
-def trainer(method, path, **kwargs):
-    response = requests.request(method, f"{WEB}/api{path}", timeout=30, **kwargs)
-    assert response.ok, f"{method} {path}: {response.status_code} {response.text}"
-    return response
-
-
-class Shopper(requests.Session):
-    """Покупатель с токеном."""
-
-    def __init__(self, email=None):
-        super().__init__()
-        if email is None:
-            email = f"{uuid.uuid4()}@qa.local"
-            body = {"email": email, "password": "Password1", "name": "E2E"}
-            assert requests.post(f"{API}/auth/register", json=body).status_code == 201
-        login = requests.post(f"{API}/auth/login", json={"email": email, "password": "Password1"})
-        assert login.status_code == 200, login.text
-        self.refresh_token = login.json()["refreshToken"]
-        self.headers["Authorization"] = f"Bearer {login.json()['accessToken']}"
-
-    def add(self, product_id, quantity=1):
-        return self.post(f"{API}/cart/items", json={"productId": product_id, "quantity": quantity})
-
-    def order(self, **headers):
-        return self.post(f"{API}/orders", json={"address": "Москва"}, headers=headers)
-
-
-def start(challenge_id):
-    view = trainer("POST", f"/challenges/{challenge_id}/start").json()
-    assert view["summary"]["active"]
-    assert view["breakdown"] is None
-
-
-def answer(challenge_id, value):
-    return trainer("POST", f"/challenges/{challenge_id}/answer", json={"answer": value}).json()["correct"]
-
-
-def status(challenge_id):
-    return trainer("GET", f"/challenges/{challenge_id}").json()["summary"]["status"]
-
-
-def wait_solved(challenge_id):
-    deadline = time.time() + 5
-    while time.time() < deadline:
-        if status(challenge_id) == "SOLVED":
-            return
-        time.sleep(0.2)
-    pytest.fail(f"Тренажёр не засчитал {challenge_id}")
-
-
-@pytest.fixture(autouse=True)
-def fresh_trainer():
-    trainer("POST", "/challenges/reset-progress")
-    trainer("POST", "/stand/clean")
-    yield
-    trainer("POST", "/stand/clean")
-    trainer("POST", "/challenges/reset-progress")
-
+from stand import API, Shopper, answer, run_lab, start, status, trainer, wait_solved
 
 # --- задания -----------------------------------------------------------------
 
@@ -182,13 +114,8 @@ def test_forgetful_key():
 
 # --- проверка автотестов и охота ----------------------------------------------
 
-def run_lab(*arguments):
-    command = ["java", str(ROOT / "tools/TestLab.java"), "--trainer", WEB, *arguments]
-    return subprocess.run(command, cwd=ROOT / "e2e", capture_output=True, text=True, timeout=120)
-
-
 def test_lost_kopeck():
-    result = run_lab("--challenge", "lost-kopeck", "--", sys.executable, "-m", "pytest", "-q", "kopeck_test.py")
+    result = run_lab("--challenge", "lost-kopeck", "--", sys.executable, "-m", "pytest", "-q", "--noconftest", "sample_kopeck.py")
     assert result.returncode == 0, result.stdout + result.stderr
     assert status("lost-kopeck") == "SOLVED"
 
@@ -211,6 +138,6 @@ def test_blind_hunt_hides_faults_until_finished():
 
 def test_every_challenge_is_covered():
     """Новое задание без решения здесь не пройдёт незамеченным."""
-    source = Path(__file__).read_text(encoding="utf-8")
+    source = "".join(path.read_text(encoding="utf-8") for path in Path(__file__).parent.glob("test_*.py"))
     for challenge in trainer("GET", "/challenges").json():
         assert f'"{challenge["id"]}"' in source, f"Нет решения для {challenge['id']}"

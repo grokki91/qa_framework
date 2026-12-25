@@ -1,0 +1,50 @@
+spring:
+  application:
+    name: delivery
+  datasource:
+    # Своя схема в общей базе: таблицы доставки видны под тем же логином, что и таблицы магазина
+    url: ${SHOP_DB_URL:jdbc:postgresql://localhost:5433/shop}
+    username: ${SHOP_DB_USER:shop}
+    password: ${SHOP_DB_PASSWORD:shop}
+    hikari:
+      schema: delivery
+  flyway:
+    schemas: delivery
+    default-schema: delivery
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
+    consumer:
+      auto-offset-reset: earliest
+    listener:
+      missing-topics-fatal: false
+  rabbitmq:
+    host: ${RABBIT_HOST:localhost}
+    port: ${RABBIT_PORT:5672}
+    username: ${RABBIT_USER:qa}
+    password: ${RABBIT_PASSWORD:qa}
+  mvc:
+    problemdetails:
+      enabled: true
+
+server:
+  port: ${PORT:8082}
+  forward-headers-strategy: framework
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+  packages-to-scan: qa.delivery
+
+delivery:
+  lab-token: ${LAB_TOKEN:lab-internal}
+  retry-delay: 2s

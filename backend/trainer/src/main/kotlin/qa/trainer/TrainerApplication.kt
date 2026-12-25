@@ -16,8 +16,21 @@ import qa.lab.core.LabBus
 class TrainerApplication
 
 @ConfigurationProperties("trainer")
-data class TrainerProperties(val shop: Shop) {
-    data class Shop(val url: String, val publicUrl: String, val labToken: String)
+data class TrainerProperties(val labToken: String, val services: Services, val links: Links) {
+
+    /** Адреса внутри сети Docker. */
+    data class Services(val shop: String, val delivery: String)
+
+    /** Адреса, по которым стенд доступен пользователю. */
+    data class Links(
+        val shop: String,
+        val delivery: String,
+        val kafkaConsole: String,
+        val rabbitConsole: String,
+        val kafka: String,
+        val rabbit: String,
+        val postgres: String,
+    )
 }
 
 @Configuration

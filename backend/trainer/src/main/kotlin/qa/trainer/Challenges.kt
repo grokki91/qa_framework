@@ -30,6 +30,7 @@ data class Progress(
 
 data class ChallengeSummary(
     val id: String,
+    val section: Section,
     val level: Int,
     val title: String,
     val summary: String,
@@ -135,7 +136,7 @@ class ChallengeService(private val jdbc: JdbcClient, private val catalog: LabCat
         jdbc.sql("SELECT * FROM challenge_progress").list<Progress>().associateBy { it.challengeId }
 
     private fun summary(c: Challenge, progress: Progress?, state: LabState) = ChallengeSummary(
-        c.id, c.level, c.title, c.summary, c.tags, c.points, c.check.type,
+        c.id, c.section, c.level, c.title, c.summary, c.tags, c.points, c.check.type,
         status = when {
             progress == null -> ChallengeStatus.NEW
             progress.solvedAt != null -> ChallengeStatus.SOLVED

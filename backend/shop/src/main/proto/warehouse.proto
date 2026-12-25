@@ -1,0 +1,70 @@
+// Контракт склада. Для всех методов нужны метаданные `authorization: Bearer <accessToken>` сотрудника.
+syntax = "proto3";
+
+package qa.polygon.warehouse.v1;
+
+import "google/protobuf/timestamp.proto";
+
+option java_multiple_files = true;
+option java_package = "qa.polygon.warehouse.v1";
+
+service Warehouse {
+  // Остаток товара сейчас.
+  rpc GetStock(GetStockRequest) returns (Stock);
+
+  // Отложить товар на время. Повтор с тем же reservation_id безопасен.
+  rpc Reserve(ReserveRequest) returns (Reservation);
+
+  // Снять резерв и вернуть товар в продажу.
+  rpc Release(ReleaseRequest) returns (Reservation);
+
+  // Поток остатка: сначала текущее значение, потом каждое изменение.
+  rpc WatchStock(WatchStockRequest) returns (stream Stock);
+}
+
+message GetStockRequest {
+  string sku = 1;
+}
+
+message WatchStockRequest {
+  string sku = 1;
+}
+
+message Stock {
+  string sku = 1;
+  // Сколько можно продать. Совпадает с полем stock в REST API.
+  int32 available = 2;
+  // Сколько сейчас отложено.
+  int32 reserved = 3;
+  // Где лежит товар.
+  string location = 4;
+}
+
+message ReserveRequest {
+  // Идентификатор придумывает клиент, от 1 до 64 символов.
+  string reservation_id = 1;
+  string sku = 2;
+  // От 1 до 100.
+  int32 quantity = 3;
+  // Срок резерва, от 1 до 3600. Если не указан — 900.
+  int32 ttl_seconds = 4;
+}
+
+message ReleaseRequest {
+  string reservation_id = 1;
+}
+
+message Reservation {
+  string reservation_id = 1;
+  string sku = 2;
+  int32 quantity = 3;
+  ReservationStatus status = 4;
+  google.protobuf.Timestamp expires_at = 5;
+}
+
+enum ReservationStatus {
+  RESERVATION_STATUS_UNSPECIFIED = 0;
+  RESERVATION_STATUS_ACTIVE = 1;
+  RESERVATION_STATUS_RELEASED = 2;
+  RESERVATION_STATUS_EXPIRED = 3;
+}

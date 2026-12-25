@@ -1,13 +1,17 @@
 {
   "info": {
     "name": "QA-полигон",
-    "description": "Магазин, доставка и RabbitMQ учебного стенда. Начните с запроса «Войти: покупатель»: токен сохранится сам и подставится в остальные запросы.\n\nПроверки в коллекции описывают исправную версию и покрывают только основной путь. Остальное — ваша работа.",
+    "description": "Магазин (REST, GraphQL, SOAP), доставка и RabbitMQ учебного стенда. Для gRPC формат коллекций не подходит: создайте запрос через New → gRPC, адрес `localhost:9090`. Начните с запроса «Войти: покупатель»: токен сохранится сам и подставится в остальные запросы.\n\nПроверки в коллекции описывают исправную версию и покрывают только основной путь. Остальное — ваша работа.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
     {
       "key": "baseUrl",
       "value": "http://localhost:8080/api/v1"
+    },
+    {
+      "key": "shopUrl",
+      "value": "http://localhost:8080"
     },
     {
       "key": "deliveryUrl",
@@ -51,6 +55,14 @@
     },
     {
       "key": "idempotencyKey",
+      "value": ""
+    },
+    {
+      "key": "endCursor",
+      "value": ""
+    },
+    {
+      "key": "refundRequestId",
       "value": ""
     }
   ],
@@ -1301,6 +1313,394 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Статус 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "GraphQL",
+      "item": [
+        {
+          "name": "Товары по цене",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{shopUrl}}/graphql",
+              "host": [
+                "{{shopUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "{\n  products(first: 5, sort: PRICE) {\n    nodes { id sku name price stock }\n    pageInfo { hasNextPage endCursor }\n    totalCount\n  }\n}",
+                "variables": ""
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Нет ошибок', () => pm.expect(pm.response.json().errors).to.be.undefined);",
+                  "pm.collectionVariables.set('endCursor', pm.response.json().data.products.pageInfo.endCursor);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Следующая страница",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{shopUrl}}/graphql",
+              "host": [
+                "{{shopUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "{\n  products(first: 5, sort: PRICE, after: \"{{endCursor}}\") {\n    nodes { id sku name price }\n    pageInfo { hasNextPage endCursor }\n  }\n}",
+                "variables": ""
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Нет ошибок', () => pm.expect(pm.response.json().errors).to.be.undefined);",
+                  "pm.collectionVariables.set('endCursor', pm.response.json().data.products.pageInfo.endCursor);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Товар с отзывами",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{shopUrl}}/graphql",
+              "host": [
+                "{{shopUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "{\n  product(id: 14) {\n    name\n    reviews { rating text author { name } }\n  }\n}",
+                "variables": ""
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Нет ошибок', () => pm.expect(pm.response.json().errors).to.be.undefined);",
+                  "pm.test('Два отзыва', () => pm.expect(pm.response.json().data.product.reviews).to.have.length(2));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Я и мои заказы",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{shopUrl}}/graphql",
+              "host": [
+                "{{shopUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "{\n  me {\n    name\n    email\n    orders { id status total items { name quantity } }\n  }\n}",
+                "variables": ""
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Нет ошибок', () => pm.expect(pm.response.json().errors).to.be.undefined);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Добавить в корзину",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{shopUrl}}/graphql",
+              "host": [
+                "{{shopUrl}}"
+              ],
+              "path": [
+                "graphql"
+              ]
+            },
+            "body": {
+              "mode": "graphql",
+              "graphql": {
+                "query": "mutation {\n  addToCart(productId: 3, quantity: 1) {\n    items { name quantity }\n    total\n  }\n}",
+                "variables": ""
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Нет ошибок', () => pm.expect(pm.response.json().errors).to.be.undefined);"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "SOAP",
+      "item": [
+        {
+          "name": "WSDL",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{shopUrl}}/ws/billing.wsdl",
+              "host": [
+                "{{shopUrl}}"
+              ],
+              "path": [
+                "ws",
+                "billing.wsdl"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Счёт по заказу",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/xml; charset=utf-8"
+              }
+            ],
+            "url": {
+              "raw": "{{shopUrl}}/ws",
+              "host": [
+                "{{shopUrl}}"
+              ],
+              "path": [
+                "ws"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"\n            xmlns:b=\"http://qa.polygon/billing/v1\">\n  <s:Body>\n    <b:GetInvoiceRequest>\n      <b:orderId>2</b:orderId>\n    </b:GetInvoiceRequest>\n  </s:Body>\n</s:Envelope>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{supportToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Номер счёта', () => pm.expect(pm.response.text()).to.include('INV-000002'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Вернуть деньги",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/xml; charset=utf-8"
+              }
+            ],
+            "url": {
+              "raw": "{{shopUrl}}/ws",
+              "host": [
+                "{{shopUrl}}"
+              ],
+              "path": [
+                "ws"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"\n            xmlns:b=\"http://qa.polygon/billing/v1\">\n  <s:Body>\n    <b:RefundRequest>\n      <b:requestId>{{refundRequestId}}</b:requestId>\n      <b:orderId>2</b:orderId>\n      <b:amount>10.00</b:amount>\n      <b:reason>Царапина на корпусе</b:reason>\n    </b:RefundRequest>\n  </s:Body>\n</s:Envelope>",
+              "options": {
+                "raw": {
+                  "language": "xml"
+                }
+              }
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{supportToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('refundRequestId', pm.variables.replaceIn('{{$guid}}'));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 200', () => pm.response.to.have.status(200));"
                 ]
               }
             }

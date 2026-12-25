@@ -33,13 +33,15 @@ class Api(private val baseUrl: String, private val token: String? = null) {
     fun patch(path: String, body: Any?) = send("PATCH", path, body)
     fun delete(path: String) = send("DELETE", path)
 
-    fun send(method: String, path: String, body: Any? = null, headers: Map<String, String> = emptyMap()): Response {
+    fun send(
+        method: String, path: String, body: Any? = null, headers: Map<String, String> = emptyMap(), contentType: String = "application/json",
+    ): Response {
         val payload = when (body) {
             null -> HttpRequest.BodyPublishers.noBody()
             is String -> HttpRequest.BodyPublishers.ofString(body)
             else -> HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))
         }
-        val request = HttpRequest.newBuilder(URI("$baseUrl$path")).method(method, payload).header("Content-Type", "application/json")
+        val request = HttpRequest.newBuilder(URI("$baseUrl$path")).method(method, payload).header("Content-Type", contentType)
         headers.forEach { (name, value) -> request.header(name, value) }
         token?.let { request.header("Authorization", "Bearer $it") }
         val response = http.send(request.build(), HttpResponse.BodyHandlers.ofString())

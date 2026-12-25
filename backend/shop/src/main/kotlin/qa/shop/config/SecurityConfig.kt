@@ -50,6 +50,8 @@ class SecurityConfig(properties: ShopProperties) {
                 it.requestMatchers(HttpMethod.GET, "/api/v1/products/**", "/api/v1/categories").permitAll()
                 it.requestMatchers("/api/v1/products/**", "/api/v1/admin/**").hasRole("ADMIN")
                 it.requestMatchers(HttpMethod.PATCH, "/api/v1/orders/*/status").hasAnyRole("SUPPORT", "ADMIN")
+                // Здесь доступ проверяется внутри: GraphQL и SOAP сообщают об отказе в теле ответа
+                it.requestMatchers("/graphql", "/graphiql", "/ws/**").permitAll()
                 it.requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**", "/v3/api-docs.yaml").permitAll()
                 it.requestMatchers("/actuator/health", "/internal/lab/**", "/error").permitAll()
                 it.anyRequest().authenticated()

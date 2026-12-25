@@ -1,0 +1,93 @@
+"Деньги с точностью до копейки. В JSON это число."
+scalar Decimal
+
+type Query {
+    "Товары в продаже. Листаются курсором: передайте endCursor прошлой страницы в after."
+    products(first: Int! = 10, after: String, sort: ProductSort! = ID, category: String): ProductConnection!
+    product(id: ID!): Product
+    "Текущий покупатель. Нужен токен."
+    me: Customer
+    "Заказ текущего покупателя. Нужен токен."
+    order(id: ID!): Order
+}
+
+type Mutation {
+    "Добавить товар в корзину. Нужен токен."
+    addToCart(productId: ID!, quantity: Int!): Cart
+    "Оформить корзину. Нужен токен."
+    placeOrder(address: String!, comment: String): Order
+}
+
+enum ProductSort { ID, PRICE }
+
+type ProductConnection {
+    nodes: [Product!]!
+    pageInfo: PageInfo!
+    totalCount: Int!
+}
+
+type PageInfo {
+    hasNextPage: Boolean!
+    endCursor: String
+}
+
+type Product {
+    id: ID!
+    sku: String!
+    name: String!
+    description: String!
+    category: String!
+    price: Decimal!
+    stock: Int!
+    reviews: [Review!]!
+}
+
+type Review {
+    id: ID!
+    rating: Int!
+    text: String!
+    product: Product!
+    author: Customer!
+}
+
+type Customer {
+    id: ID!
+    name: String!
+    "Виден только самому покупателю."
+    email: String
+    "Видны только самому покупателю."
+    orders: [Order!]
+}
+
+type Order {
+    id: ID!
+    status: OrderStatus!
+    address: String!
+    comment: String
+    items: [OrderItem!]!
+    total: Decimal!
+}
+
+enum OrderStatus { NEW, PAID, ASSEMBLING, SHIPPED, DELIVERED, CANCELLED }
+
+type OrderItem {
+    name: String!
+    unitPrice: Decimal!
+    quantity: Int!
+}
+
+type Cart {
+    items: [CartItem!]!
+    subtotal: Decimal!
+    discount: Decimal!
+    deliveryFee: Decimal!
+    total: Decimal!
+}
+
+type CartItem {
+    productId: ID!
+    name: String!
+    unitPrice: Decimal!
+    quantity: Int!
+    lineTotal: Decimal!
+}

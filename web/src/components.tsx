@@ -17,6 +17,7 @@ export function ToolLink({ to, path = '', children }: { to: keyof Links; path?: 
 export const sections: { id: Section; title: string }[] = [
   { id: 'REST', title: 'REST API' },
   { id: 'MESSAGING', title: 'Kafka и RabbitMQ' },
+  { id: 'PROTOCOLS', title: 'SOAP, gRPC и GraphQL' },
 ]
 
 export function InlineText({ children }: { children: string }) {

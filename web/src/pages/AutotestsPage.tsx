@@ -15,7 +15,7 @@ export function AutotestsPage() {
         <Command>java ../tools/TestLab.java -- ./gradlew test</Command>
         <p>Подойдёт любой инструмент, который при упавшем тесте завершается с ненулевым кодом: pytest, Playwright, Newman.</p>
         <Command>java ../tools/TestLab.java -- pytest</Command>
-        <p>Чтобы проверить только один раздел, добавьте <code>--section rest</code> или <code>--section messaging</code>.</p>
+        <p>Чтобы проверить только один раздел, добавьте <code>--section rest</code>, <code>--section messaging</code> или <code>--section protocols</code>.</p>
         <p className="muted">Нужна Java 17 или новее. Пока идёт прогон, стендом управляет тренажёр, а данные сбрасываются перед каждым вариантом.</p>
       </section>
       <ErrorNote>{error}</ErrorNote>

@@ -39,6 +39,12 @@ object Shop {
     fun authorized(accessToken: String): RequestSpecification =
         anonymous().header("Authorization", "Bearer $accessToken")
 
+    /** Запрос GraphQL. Без токена доступна только витрина. */
+    fun graphql(query: String, accessToken: String? = null): Response {
+        val request = if (accessToken == null) anonymous() else authorized(accessToken)
+        return request.basePath("/graphql").body(mapOf("query" to query)).post()
+    }
+
     fun login(email: String, password: String = Accounts.PASSWORD): Response =
         anonymous().body(mapOf("email" to email, "password" to password)).post("/auth/login")
 

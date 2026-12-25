@@ -29,6 +29,7 @@ data class TrainerProperties(val labToken: String, val services: Services, val l
         val rabbitConsole: String,
         val kafka: String,
         val rabbit: String,
+        val grpc: String,
         val postgres: String,
     )
 }

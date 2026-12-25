@@ -29,6 +29,7 @@ services:
       KAFKA_CONSOLE_PORT: ${KAFKA_CONSOLE_PORT:-8088}
       RABBIT_PORT: ${RABBIT_PORT:-5672}
       RABBIT_CONSOLE_PORT: ${RABBIT_CONSOLE_PORT:-15672}
+      GRPC_PORT: ${GRPC_PORT:-9090}
     depends_on:
       postgres:
         condition: service_healthy
@@ -49,6 +50,7 @@ services:
       target: shop
     ports:
       - "127.0.0.1:${SHOP_PORT:-8080}:8080"
+      - "127.0.0.1:${GRPC_PORT:-9090}:9090"
     environment:
       PORT: 8080
       SHOP_DB_URL: jdbc:postgresql://postgres:5432/shop

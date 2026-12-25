@@ -1,6 +1,6 @@
 name: qa-polygon
 
-# Магазин намеренно уязвим. Все порты открыты только на этом компьютере, не публикуйте стенд в сеть.
+# Стенд намеренно уязвим. Все порты открыты только на этом компьютере, не публикуйте стенд в сеть.
 
 services:
   web:
@@ -20,13 +20,21 @@ services:
       TRAINER_DB_URL: jdbc:postgresql://postgres:5432/trainer
       REDIS_HOST: redis
       SHOP_URL: http://shop:8080
-      SHOP_PUBLIC_URL: http://localhost:${SHOP_PORT:-8080}
+      DELIVERY_URL: http://delivery:8082
+      # Порты нужны тренажёру, чтобы показывать правильные ссылки
+      SHOP_PORT: ${SHOP_PORT:-8080}
+      DELIVERY_PORT: ${DELIVERY_PORT:-8082}
+      POSTGRES_PORT: ${POSTGRES_PORT:-5433}
+      KAFKA_PORT: ${KAFKA_PORT:-9092}
+      KAFKA_CONSOLE_PORT: ${KAFKA_CONSOLE_PORT:-8088}
+      RABBIT_PORT: ${RABBIT_PORT:-5672}
+      RABBIT_CONSOLE_PORT: ${RABBIT_CONSOLE_PORT:-15672}
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
-      shop:
+      delivery:
         condition: service_healthy
     healthcheck: &java-health
       test: ["CMD-SHELL", "wget -q --spider http://localhost:$${PORT}/actuator/health"]
@@ -45,12 +53,87 @@ services:
       PORT: 8080
       SHOP_DB_URL: jdbc:postgresql://postgres:5432/shop
       REDIS_HOST: redis
+      KAFKA_BOOTSTRAP: kafka:19092
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
+      kafka:
+        condition: service_healthy
     healthcheck: *java-health
+
+  delivery:
+    build:
+      context: backend
+      target: delivery
+    ports:
+      - "127.0.0.1:${DELIVERY_PORT:-8082}:8082"
+    environment:
+      PORT: 8082
+      SHOP_DB_URL: jdbc:postgresql://postgres:5432/shop
+      REDIS_HOST: redis
+      KAFKA_BOOTSTRAP: kafka:19092
+      RABBIT_HOST: rabbitmq
+    depends_on:
+      # Магазин создаёт топики, которые читает доставка
+      shop:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    healthcheck: *java-health
+
+  kafka:
+    image: apache/kafka-native:4.4.0
+    ports:
+      - "127.0.0.1:${KAFKA_PORT:-9092}:9092"
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      # Внутри сети Docker брокер отвечает как kafka:19092, снаружи — как localhost
+      KAFKA_LISTENERS: INTERNAL://:19092,EXTERNAL://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:19092,EXTERNAL://localhost:${KAFKA_PORT:-9092}
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      # Опечатка в имени топика должна быть ошибкой, а не новым топиком
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z localhost 19092"]
+      interval: 2s
+      timeout: 3s
+      retries: 40
+
+  kafka-console:
+    image: redpandadata/console:v3.3.2
+    ports:
+      - "127.0.0.1:${KAFKA_CONSOLE_PORT:-8088}:8080"
+    environment:
+      KAFKA_BROKERS: kafka:19092
+      # Не отправлять статистику использования наружу
+      ANALYTICS_ENABLED: "false"
+    depends_on:
+      kafka:
+        condition: service_healthy
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    ports:
+      - "127.0.0.1:${RABBIT_PORT:-5672}:5672"
+      - "127.0.0.1:${RABBIT_CONSOLE_PORT:-15672}:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: qa
+      RABBITMQ_DEFAULT_PASS: qa
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+      interval: 5s
+      timeout: 10s
+      retries: 20
 
   postgres:
     image: postgres:18-alpine

@@ -7,7 +7,7 @@ export function AutotestsPage() {
   return (
     <>
       <PageTitle title="Мои автотесты">
-        Проверьте не магазин, а свои тесты. Хороший набор зелёный на исправной версии и краснеет на каждой сломанной.
+        Проверьте не стенд, а свои тесты. Хороший набор зелёный на исправной версии и краснеет на каждой сломанной.
       </PageTitle>
       <section>
         <h2>Как запустить</h2>
@@ -15,6 +15,7 @@ export function AutotestsPage() {
         <Command>java ../tools/TestLab.java -- ./gradlew test</Command>
         <p>Подойдёт любой инструмент, который при упавшем тесте завершается с ненулевым кодом: pytest, Playwright, Newman.</p>
         <Command>java ../tools/TestLab.java -- pytest</Command>
+        <p>Чтобы проверить только один раздел, добавьте <code>--section rest</code> или <code>--section messaging</code>.</p>
         <p className="muted">Нужна Java 17 или новее. Пока идёт прогон, стендом управляет тренажёр, а данные сбрасываются перед каждым вариантом.</p>
       </section>
       <ErrorNote>{error}</ErrorNote>

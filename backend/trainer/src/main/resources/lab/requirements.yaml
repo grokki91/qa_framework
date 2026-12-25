@@ -1,6 +1,7 @@
 # Спецификация магазина. По ней видно, где ошибка, а где задуманное поведение.
 # Идентификаторы требований используются в отчётах охоты и в описаниях дефектов.
-- area: Авторизация
+- section: REST
+  area: Авторизация
   items:
     - id: AUTH-1
       text: "`POST /auth/register` создаёт покупателя: 201 и профиль без пароля. Email корректный, пароль 8–64 символа с буквой и цифрой, имя 1–100 символов. Роль всегда `CUSTOMER`."
@@ -14,13 +15,15 @@
       text: "`POST /auth/refresh` выдаёт новую пару, а старый refresh-токен сразу перестаёт действовать. Его повторное использование — 401 `INVALID_REFRESH_TOKEN`."
     - id: AUTH-6
       text: "`POST /auth/logout` завершает сессию: 204, после этого её refresh-токен отвечает 401. Уже выданный access-токен дорабатывает свой срок."
-- area: Профиль
+- section: REST
+  area: Профиль
   items:
     - id: USER-1
       text: "`GET /users/me` возвращает `id`, `email`, `name`, `phone`, `role`, `createdAt` текущего пользователя."
     - id: USER-2
       text: "`PATCH /users/me` меняет только `name` и `phone`. Остальные поля запроса игнорируются. Отсутствующее поле и `null` означают «не менять»."
-- area: Каталог
+- section: REST
+  area: Каталог
   items:
     - id: CAT-1
       text: "`GET /products` доступен без токена и показывает только товары в продаже. `page` от 0, `size` от 1 до 100, по умолчанию 20."
@@ -36,7 +39,8 @@
       text: "Неверные параметры дают 400 `VALIDATION_ERROR`. Ответ с ошибкой не раскрывает внутреннее устройство: SQL, трассировку, настройки."
     - id: CAT-7
       text: "`GET /products/{id}` возвращает товар и `ETag`. Несуществующий или снятый с продажи товар — 404 `PRODUCT_NOT_FOUND`."
-- area: Управление каталогом
+- section: REST
+  area: Управление каталогом
   items:
     - id: ADM-1
       text: "Создавать, менять и снимать товары может только `ADMIN`: без токена — 401, с другой ролью — 403. Повтор артикула — 409 `SKU_TAKEN`."
@@ -44,7 +48,8 @@
       text: "`PUT /products/{id}` требует `If-Match` с актуальным `ETag`: без заголовка — 428, с устаревшим — 412 и товар не меняется."
     - id: ADM-3
       text: "`GET /admin/summary` доступен только `ADMIN`."
-- area: Корзина
+- section: REST
+  area: Корзина
   items:
     - id: CART-1
       text: "У каждого покупателя своя корзина. Повторное добавление товара увеличивает его количество."
@@ -62,7 +67,8 @@
       text: "Доставка стоит 299,00. Она бесплатна, если сумма товаров за вычетом скидки — 3000,00 и больше."
     - id: CART-8
       text: "Итог = сумма товаров − скидка + доставка. Те же суммы попадают в заказ."
-- area: Заказы
+- section: REST
+  area: Заказы
   items:
     - id: ORD-1
       text: "`POST /orders` оформляет корзину: 201, `Location`, корзина очищается. Пустая корзина — 409 `CART_EMPTY`."
@@ -75,7 +81,7 @@
     - id: ORD-5
       text: "Сотрудник (`SUPPORT`, `ADMIN`) может открыть любой заказ, но `comment` для него всегда `null`."
     - id: ORD-6
-      text: "Статусы идут по порядку: `NEW` → `PAID` → `ASSEMBLING` → `SHIPPED` → `DELIVERED`. Оплачивает покупатель, остальное двигает сотрудник. Прыжок через шаг — 409 `INVALID_STATUS_TRANSITION`."
+      text: "Статусы идут по порядку: `NEW` → `PAID` → `ASSEMBLING` → `SHIPPED` → `DELIVERED`. Оплачивает покупатель, остальное двигает сотрудник. Последний шаг может сделать и курьер (CUR-2). Прыжок через шаг — 409 `INVALID_STATUS_TRANSITION`."
     - id: ORD-7
       text: "Покупатель может отменить заказ только в статусах `NEW` и `PAID`. Иначе 409 `INVALID_STATUS_TRANSITION`."
     - id: ORD-8
@@ -84,7 +90,69 @@
       text: "Цены в заказе фиксируются при оформлении. Если товар подорожал позже, суммы заказа не меняются."
     - id: ORD-10
       text: "Карта `4242424242424242` оплачивает заказ, любая другая из 16 цифр — 402 `PAYMENT_DECLINED`, заказ остаётся `NEW`."
-- area: Ошибки
+- section: REST
+  area: Ошибки
   items:
     - id: ERR-1
       text: "Все ошибки приходят как `application/problem+json` с полями `title`, `status`, `detail` и стабильным `code`. Ошибки проверки полей перечислены в `errors`."
+- section: MESSAGING
+  area: События заказов
+  items:
+    - id: EVT-1
+      text: "Каждое изменение статуса публикует одно событие в топик Kafka `shop.orders`: `order.created`, `order.paid`, `order.assembling`, `order.shipped`, `order.delivered`, `order.cancelled`. Обычно оно появляется за секунду."
+    - id: EVT-2
+      text: "Событие — JSON с полями `eventId`, `eventType`, `schemaVersion`, `occurredAt`, `sequence` и `order` (`id`, `status`, `total`, `address`, `customerEmail`, `customerPhone`). Тип повторяется в заголовке `event-type`. Комментария покупателя в событии нет."
+    - id: EVT-3
+      text: "Ключ сообщения — номер заказа. Поэтому все события заказа лежат в одной партиции по порядку, а `sequence` растёт с 1 без пропусков."
+    - id: EVT-4
+      text: "`order.total` в событии равен `total` заказа в REST API."
+    - id: EVT-5
+      text: "Если изменение не состоялось, события нет. Например, отклонённая оплата ничего не публикует."
+- section: MESSAGING
+  area: Приёмка поставок
+  items:
+    - id: SUP-1
+      text: "Поставщик пишет в топик `suppliers.deliveries` JSON `{\"supplyId\", \"sku\", \"quantity\"}`. Остаток товара растёт на `quantity`, целое от 1 до 1000."
+    - id: SUP-2
+      text: "Повтор с тем же `supplyId` остаток не меняет и ошибкой не считается."
+    - id: SUP-3
+      text: "Нечитаемое сообщение уходит в `suppliers.deliveries.dlt` с заголовком `error-code: MALFORMED_MESSAGE`. Следующие сообщения обрабатываются как обычно."
+    - id: SUP-4
+      text: "Поставка с неизвестным артикулом или неверным количеством тоже уходит в `suppliers.deliveries.dlt` с кодом `UNKNOWN_SKU` или `INVALID_QUANTITY`. Тело сообщения сохраняется."
+    - id: SUP-5
+      text: "Незнакомые поля игнорируются: новая версия поставщика не ломает приёмку."
+- section: MESSAGING
+  area: Уведомления
+  items:
+    - id: NTF-1
+      text: "Письмо приходит при создании, оплате, отправке, доставке и отмене заказа. При отправке приходит ещё и SMS, если указан телефон. Отправленное видно в `GET /notifications` сервиса доставки."
+    - id: NTF-2
+      text: "Уведомления идут через topic-обменник RabbitMQ `notifications`. Ключ — `<канал>.<событие>`, например `email.order-created`. Очереди: `notifications.email` (`email.#`) и `notifications.sms` (`sms.#`)."
+    - id: NTF-3
+      text: "Тело — JSON `{\"notificationId\", \"channel\", \"recipient\", \"text\", \"orderId\"}`. Сообщение с уже отправленным `notificationId` второй раз не отправляется."
+    - id: NTF-4
+      text: "При сбое шлюза делается до 3 попыток с паузой 2 секунды через `notifications.retry`. После третьей сообщение попадает в `notifications.dlq` с `error-code: DELIVERY_FAILED`."
+    - id: NTF-5
+      text: "Нечитаемое сообщение сразу уходит в `notifications.dlq` с `error-code: MALFORMED_MESSAGE`, без повторов."
+    - id: NTF-6
+      text: "Для проверки сбоев: адреса `@bounce.qa.local` не принимают письма никогда, `@flaky.qa.local` — только с третьей попытки."
+- section: MESSAGING
+  area: Доставка
+  items:
+    - id: DLV-1
+      text: "Сервис доставки читает `shop.orders`. `GET /deliveries/{orderId}` показывает статус: `AWAITING_PAYMENT`, `PREPARING` (оплачен или собирается), `IN_TRANSIT`, `DELIVERED`, `CANCELLED`."
+    - id: DLV-2
+      text: "Повтор события с тем же `eventId` не имеет последствий: статус, уведомления и задачи курьерам не меняются."
+    - id: DLV-3
+      text: "Событие, у которого `sequence` не больше последнего обработанного, считается устаревшим и пропускается."
+    - id: DLV-4
+      text: "Нечитаемое событие уходит в `shop.orders.dlt` и не мешает следующим."
+- section: MESSAGING
+  area: Курьеры
+  items:
+    - id: CUR-1
+      text: "Когда заказ отправлен, в очереди RabbitMQ `courier.tasks` появляется одна задача `{\"taskId\", \"orderId\", \"address\"}`."
+    - id: CUR-2
+      text: "Курьер отвечает в обменник `courier` с ключом `result`: `{\"taskId\", \"status\": \"DELIVERED\"}`. Заказ и доставка становятся `DELIVERED`. Повторный ответ ничего не меняет."
+    - id: CUR-3
+      text: "Ответ с неизвестным `taskId` уходит в `courier.results.dlq` с `error-code: UNKNOWN_TASK` и не влияет ни на один заказ, что бы ни было в остальных полях."

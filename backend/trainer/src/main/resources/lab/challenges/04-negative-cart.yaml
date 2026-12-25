@@ -1,4 +1,5 @@
 id: negative-cart
+section: REST
 level: 2
 title: Магазин доплачивает
 tags: [REST, валидация, бизнес-правила]

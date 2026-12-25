@@ -1,4 +1,4 @@
-"""Пример чужого автотеста для задания lost-kopeck. Запускается из test_stage1.py через TestLab."""
+"""Пример чужого автотеста для задания lost-kopeck. Запускается из test_rest.py через TestLab."""
 import os
 import uuid
 from decimal import Decimal

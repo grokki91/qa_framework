@@ -13,7 +13,7 @@ import java.util.List;
  * Проверяет ваши автотесты: запускает их на исправной версии магазина и на версиях с дефектами.
  *
  * <pre>
- * java tools/TestLab.java [--challenge id] [--trainer url] [--verbose] -- команда запуска тестов
+ * java tools/TestLab.java [--challenge id | --section раздел] [--trainer url] [--verbose] -- команда запуска тестов
  * </pre>
  *
  * Тесты считаются упавшими, если команда завершилась с ненулевым кодом.
@@ -27,6 +27,7 @@ public class TestLab {
 
             Параметры:
               --challenge id   проверить решение одного задания
+              --section имя    проверить один раздел: rest или messaging
               --trainer url    адрес тренажёра, по умолчанию http://localhost:3000
               --verbose        показывать вывод тестов для каждого варианта
 
@@ -51,13 +52,14 @@ public class TestLab {
 
     public static void main(String[] args) throws InterruptedException {
         String trainer = "http://localhost:3000";
-        String challenge = null;
+        String query = "";
         boolean verbose = false;
         List<String> command = List.of();
 
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
-                case "--challenge" -> challenge = value(args, ++i);
+                case "--challenge" -> query = "?challenge=" + encode(value(args, ++i));
+                case "--section" -> query = "?section=" + encode(value(args, ++i).toUpperCase());
                 case "--trainer" -> trainer = value(args, ++i);
                 case "--verbose" -> verbose = true;
                 case "--" -> {
@@ -70,14 +72,13 @@ public class TestLab {
         if (command.isEmpty()) fail(USAGE);
 
         try {
-            System.exit(new TestLab(trainer, verbose, command).run(challenge));
+            System.exit(new TestLab(trainer, verbose, command).run(query));
         } catch (IOException e) {
             fail(e.getMessage() == null ? "Тренажёр " + trainer + " не отвечает. Стенд запущен?" : e.getMessage());
         }
     }
 
-    private int run(String challenge) throws IOException, InterruptedException {
-        String query = challenge == null ? "" : "?challenge=" + URLEncoder.encode(challenge, StandardCharsets.UTF_8);
+    private int run(String query) throws IOException, InterruptedException {
         String id = post("/start" + query).split(" ")[0];
         activeRun = id;
         Runtime.getRuntime().addShutdownHook(new Thread(this::abort));
@@ -150,6 +151,10 @@ public class TestLab {
             throw new IOException("Тренажёр ответил " + response.statusCode() + ": " + response.body());
         }
         return response.body().trim();
+    }
+
+    private static String encode(String value) {
+        return URLEncoder.encode(value, StandardCharsets.UTF_8);
     }
 
     private static String value(String[] args, int index) {

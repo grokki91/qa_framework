@@ -1,16 +1,23 @@
 import { useState, type ReactNode } from 'react'
 import Markdown from 'react-markdown'
+import type { Links, Section } from './api'
 import { useStand } from './hooks'
 
-/** Подставляет настоящий адрес магазина: порт мог измениться в .env. */
 export function Text({ children }: { children: string }) {
-  const shopUrl = useStand().data?.shopUrl ?? 'http://localhost:8080'
-  return (
-    <div className="prose">
-      <Markdown>{children.replaceAll('{{shop}}', shopUrl)}</Markdown>
-    </div>
-  )
+  return <div className="prose"><Markdown>{children}</Markdown></div>
 }
+
+/** Ссылка на инструмент стенда. Пока адреса не загружены, показывает обычный текст. */
+export function ToolLink({ to, path = '', children }: { to: keyof Links; path?: string; children?: ReactNode }) {
+  const url = useStand().data?.links[to]
+  if (!url) return <>{children}</>
+  return <a href={url + path} target="_blank" rel="noreferrer">{children ?? url + path}</a>
+}
+
+export const sections: { id: Section; title: string }[] = [
+  { id: 'REST', title: 'REST API' },
+  { id: 'MESSAGING', title: 'Kafka и RabbitMQ' },
+]
 
 export function InlineText({ children }: { children: string }) {
   return <Markdown components={{ p: ({ children }) => <>{children}</> }}>{children}</Markdown>

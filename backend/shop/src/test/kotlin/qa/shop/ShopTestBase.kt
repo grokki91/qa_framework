@@ -12,6 +12,7 @@ import org.springframework.context.annotation.Primary
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.testcontainers.containers.GenericContainer
+import org.testcontainers.kafka.KafkaContainer
 import org.testcontainers.postgresql.PostgreSQLContainer
 import qa.lab.core.LabBus
 import qa.shop.lab.DataSeeder
@@ -27,6 +28,10 @@ class TestInfrastructure {
     @ServiceConnection(name = "redis")
     fun redis(): GenericContainer<*> = GenericContainer("redis:8-alpine").withExposedPorts(6379)
 
+    @Bean
+    @ServiceConnection
+    fun kafka() = KafkaContainer("apache/kafka-native:4.4.0")
+
     /** Дешёвый bcrypt: в тестах сотни входов, стойкость хэша здесь не проверяется. */
     @Bean
     @Primary
@@ -35,7 +40,7 @@ class TestInfrastructure {
 
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = ["shop.lab.idempotency-fault-ttl=200ms", "shop.lab.race-window=100ms"],
+    properties = ["shop.lab.idempotency-fault-ttl=200ms", "shop.lab.race-window=100ms", "shop.outbox.interval=50ms"],
 )
 @Import(TestInfrastructure::class)
 abstract class ShopTestBase {
@@ -51,6 +56,7 @@ abstract class ShopTestBase {
         lab.setActiveFaults(emptySet())
         lab.setFlags(emptyMap())
         lab.drainEvidence()
+        lab.startNewWorld()
         seeder.reset()
     }
 }

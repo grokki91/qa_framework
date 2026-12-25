@@ -35,7 +35,7 @@ data class HuntView(
     val faults: List<HuntFault>?,
 )
 
-data class StartHuntRequest(val count: Int)
+data class StartHuntRequest(val count: Int, val section: Section? = null)
 data class HuntReportRequest(val requirementId: String)
 
 /** Слепая охота: включены случайные дефекты, а игрок называет нарушенные требования спецификации. */
@@ -47,9 +47,9 @@ class HuntService(private val jdbc: JdbcClient, private val catalog: LabCatalog,
     )
 
     @Transactional
-    fun start(count: Int): HuntView {
+    fun start(count: Int, section: Section? = null): HuntView {
         if (count !in 1..MAX_FAULTS) throw badRequest("Можно спрятать от 1 до $MAX_FAULTS дефектов")
-        val chosen = catalog.faults.map { it.id }.shuffled(SecureRandom()).take(count).toSet()
+        val chosen = catalog.faultIds(section).shuffled(SecureRandom()).take(count).toSet()
         val id = jdbc.sql("INSERT INTO hunts (fault_ids) VALUES (:faults) RETURNING id")
             .param("faults", chosen.joinToString(",")).one<Long>()
         lab.activate(LabMode.HUNT, id.toString(), chosen)
@@ -115,7 +115,7 @@ class HuntController(private val service: HuntService) {
     fun recent() = service.recent()
 
     @PostMapping
-    fun start(@RequestBody request: StartHuntRequest) = service.start(request.count)
+    fun start(@RequestBody request: StartHuntRequest) = service.start(request.count, request.section)
 
     @PostMapping("/{id}/reports")
     fun report(@PathVariable id: Long, @RequestBody request: HuntReportRequest) = service.report(id, request.requirementId)

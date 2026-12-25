@@ -28,7 +28,7 @@ data class LabState(val mode: LabMode, val ref: String?, val faultIds: Set<Strin
  * поэтому дефекты от разных занятий не смешиваются.
  */
 @Service
-class LabControl(private val jdbc: JdbcClient, private val bus: LabBus, private val shop: ShopClient) : ApplicationRunner {
+class LabControl(private val jdbc: JdbcClient, private val bus: LabBus, private val stand: StandClient) : ApplicationRunner {
 
     private data class StateRow(val mode: LabMode, val ref: String?, val faultIds: String, val flagName: String?)
 
@@ -52,9 +52,9 @@ class LabControl(private val jdbc: JdbcClient, private val bus: LabBus, private 
         bus.setActiveFaults(emptySet())
         publishFlag(flagName)
         try {
-            if (resetData) shop.resetData()
+            if (resetData) stand.resetData()
         } catch (e: Exception) {
-            // Магазин недоступен: режим не сменился, значит и дефекты должны остаться прежними
+            // Стенд недоступен: режим не сменился, значит и дефекты должны остаться прежними
             publishFlag(previous.flagName)
             bus.setActiveFaults(previous.faultIds)
             throw e

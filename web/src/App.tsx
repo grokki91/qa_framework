@@ -10,7 +10,7 @@ import { HuntPage } from './pages/HuntPage'
 import { SpecPage } from './pages/SpecPage'
 import { StandPage } from './pages/StandPage'
 
-const sections = [
+const pages = [
   { to: '/', label: 'Задания' },
   { to: '/hunt', label: 'Слепая охота' },
   { to: '/autotests', label: 'Мои автотесты' },
@@ -27,7 +27,7 @@ export function App() {
         <aside className="sidebar">
           <Link to="/" className="brand"><img src="/favicon.svg" alt="" width="28" height="28" />QA-полигон</Link>
           <nav aria-label="Разделы">
-            {sections.map(s => <NavLink key={s.to} to={s.to} end={s.to === '/'}>{s.label}</NavLink>)}
+            {pages.map(s => <NavLink key={s.to} to={s.to} end={s.to === '/'}>{s.label}</NavLink>)}
           </nav>
         </aside>
         <div className="content">
@@ -52,22 +52,26 @@ export function App() {
 
 const modeLinks = { FREE: '/faults', HUNT: '/hunt', TEST_RUN: '/autotests' }
 
-/** Главный вопрос на любой странице: магазин сейчас исправен или с дефектами? */
+/** Главный вопрос на любой странице: стенд сейчас исправен или с дефектами? */
 function StandBar() {
   const { data, error, set } = useStand()
   const action = useAction()
   if (error) return <div className="stand-bar bad" role="status"><b>Нет связи</b><span>{error}</span></div>
   if (!data) return <div className="stand-bar" role="status">Проверяем стенд…</div>
-  if (!data.shopHealthy) {
-    return <div className="stand-bar bad" role="status"><b>Магазин не отвечает</b><span>Проверьте контейнер shop.</span></div>
+  if (data.unavailable.length > 0) {
+    return (
+      <div className="stand-bar bad" role="status">
+        <b>Стенд не готов</b><span>Не отвечает: {data.unavailable.join(', ')}. Проверьте контейнеры.</span>
+      </div>
+    )
   }
   if (data.mode === 'CLEAN') {
-    return <div className="stand-bar good" role="status"><b>Исправная версия</b><span>Магазин работает по спецификации.</span></div>
+    return <div className="stand-bar good" role="status"><b>Исправная версия</b><span>Стенд работает по спецификации.</span></div>
   }
   const link = data.mode === 'CHALLENGE' ? `/challenges/${data.ref}` : modeLinks[data.mode]
   return (
     <div className="stand-bar warn" role="status">
-      <b>{data.mode === 'TEST_RUN' ? 'Стенд занят' : 'В магазине есть дефекты'}</b>
+      <b>{data.mode === 'TEST_RUN' ? 'Стенд занят' : 'На стенде есть дефекты'}</b>
       <span><Link to={link}>{data.title}</Link></span>
       <button type="button" className="button small" disabled={action.busy} onClick={() => action.run(async () => set(await api.clean()))}>
         {data.mode === 'TEST_RUN' ? 'Прервать прогон' : 'Вернуть исправную версию'}

@@ -40,9 +40,17 @@ class LabBus(private val redis: StringRedisTemplate) {
     fun drainEvidence(): List<String> =
         generateSequence { redis.opsForList().leftPop(EVIDENCE_KEY) }.toList()
 
+    /** Начало текущего занятия. Более ранние сообщения из брокеров считаются чужими. */
+    fun worldStartedAt(): Long? = redis.opsForValue().get(WORLD_KEY)?.toLong()
+
+    fun startNewWorld() {
+        redis.opsForValue().set(WORLD_KEY, System.currentTimeMillis().toString())
+    }
+
     private companion object {
         const val FAULTS_KEY = "lab:faults"
         const val FLAGS_KEY = "lab:flags"
         const val EVIDENCE_KEY = "lab:evidence"
+        const val WORLD_KEY = "lab:world-started-at"
     }
 }

@@ -15,7 +15,7 @@ jobs:
   backend:
     name: Тесты сервисов
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -50,7 +50,7 @@ jobs:
       - name: Решить все задания
         run: |
           pip install -r e2e/requirements.txt
-          pytest e2e/test_stage1.py
+          pytest e2e
       - name: Пройти коллекцию Postman
         run: npx -y newman@6 run postman/qa-polygon.postman_collection.json
       - name: Запустить стартовые автотесты

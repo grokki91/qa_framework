@@ -9,6 +9,13 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
+    consumer:
+      auto-offset-reset: earliest
+    listener:
+      # Топики создаёт сам сервис, порядок запуска контейнеров не важен
+      missing-topics-fatal: false
   jackson:
     deserialization:
       # 2.7 вместо целого количества — ошибка клиента, а не повод молча округлить
@@ -43,3 +50,5 @@ shop:
     token: ${LAB_TOKEN:lab-internal}
     idempotency-fault-ttl: 5s
     race-window: 60ms
+  outbox:
+    interval: 200ms

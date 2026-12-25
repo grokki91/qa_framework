@@ -1,4 +1,5 @@
 id: lost-kopeck
+section: REST
 level: 2
 title: Копейка рубль бережёт
 tags: [автотесты, расчёты, граничные значения]

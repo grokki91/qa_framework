@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { api } from '../api'
-import { Command, ErrorNote, PageTitle } from '../components'
+import { Command, ErrorNote, PageTitle, ToolLink } from '../components'
 import { useAction, useStand } from '../hooks'
 
 export function StandPage() {
-  const shopUrl = useStand().data?.shopUrl ?? 'http://localhost:8080'
+  const links = useStand().data?.links
   const action = useAction()
   const [done, setDone] = useState(false)
 
@@ -16,13 +16,30 @@ export function StandPage() {
         <h2>Адреса</h2>
         <table>
           <tbody>
-            <tr><th scope="row">REST API</th><td><code>{shopUrl}/api/v1</code></td></tr>
-            <tr><th scope="row">Swagger</th><td><a href={`${shopUrl}/swagger-ui.html`} target="_blank" rel="noreferrer">{shopUrl}/swagger-ui.html</a></td></tr>
-            <tr><th scope="row">OpenAPI</th><td><a href={`${shopUrl}/v3/api-docs`} target="_blank" rel="noreferrer">{shopUrl}/v3/api-docs</a></td></tr>
-            <tr><th scope="row">PostgreSQL</th><td><code>localhost:5433</code>, база <code>shop</code>, логин и пароль <code>shop</code> (порт меняется в <code>.env</code>)</td></tr>
+            <tr><th scope="row">Магазин</th><td><code>{links?.shop}/api/v1</code>, <ToolLink to="shop" path="/swagger-ui.html">Swagger</ToolLink>, <ToolLink to="shop" path="/v3/api-docs">OpenAPI</ToolLink></td></tr>
+            <tr><th scope="row">Доставка</th><td><code>{links?.delivery}/api/v1</code>, <ToolLink to="delivery" path="/swagger-ui.html">Swagger</ToolLink>, авторизация не нужна</td></tr>
+            <tr><th scope="row">Kafka</th><td><code>{links?.kafka}</code>, <ToolLink to="kafkaConsole">веб-консоль</ToolLink></td></tr>
+            <tr><th scope="row">RabbitMQ</th><td><code>{links?.rabbit}</code>, <ToolLink to="rabbitConsole">веб-консоль</ToolLink>, логин и пароль <code>qa</code></td></tr>
+            <tr><th scope="row">PostgreSQL</th><td><code>{links?.postgres}</code>, база <code>shop</code>, логин и пароль <code>shop</code>. Таблицы доставки — в схеме <code>delivery</code></td></tr>
             <tr><th scope="row">Postman</th><td>файл <code>postman/qa-polygon.postman_collection.json</code></td></tr>
           </tbody>
         </table>
+      </section>
+
+      <section>
+        <h2>Топики и очереди</h2>
+        <table>
+          <thead><tr><th>Где</th><th>Кто пишет</th><th>Кто читает</th></tr></thead>
+          <tbody>
+            <tr><td><code>shop.orders</code></td><td>магазин</td><td>доставка</td></tr>
+            <tr><td><code>suppliers.deliveries</code></td><td>поставщик, то есть вы</td><td>магазин</td></tr>
+            <tr><td><code>delivery.events</code></td><td>доставка</td><td>магазин</td></tr>
+            <tr><td>обменник <code>notifications</code></td><td>доставка</td><td>доставка, через <code>notifications.email</code> и <code>notifications.sms</code></td></tr>
+            <tr><td><code>courier.tasks</code></td><td>доставка</td><td>курьер, то есть вы</td></tr>
+            <tr><td>обменник <code>courier</code>, ключ <code>result</code></td><td>курьер, то есть вы</td><td>доставка</td></tr>
+          </tbody>
+        </table>
+        <p className="muted">Недоставленное лежит в топиках с окончанием <code>.dlt</code> и очередях с окончанием <code>.dlq</code>.</p>
       </section>
 
       <section>
@@ -37,7 +54,7 @@ export function StandPage() {
             <tr><td><code>admin@qa.local</code></td><td>ADMIN</td><td>Управляет каталогом, видит сводку</td></tr>
           </tbody>
         </table>
-        <Command>{`curl -s ${shopUrl}/api/v1/auth/login -H "Content-Type: application/json" -d '{"email":"buyer@qa.local","password":"Password1"}'`}</Command>
+        <Command>{`curl -s ${links?.shop}/api/v1/auth/login -H "Content-Type: application/json" -d '{"email":"buyer@qa.local","password":"Password1"}'`}</Command>
       </section>
 
       <section>
@@ -55,12 +72,12 @@ export function StandPage() {
 
       <section>
         <h2>Данные</h2>
-        <p>Сброс удалит созданных пользователей, корзины и заказы и вернёт начальные данные. Включённые дефекты и прогресс не изменятся.</p>
+        <p>Сброс удалит созданных пользователей, заказы, доставки и все сообщения в брокерах и вернёт начальные данные. Включённые дефекты и прогресс не изменятся.</p>
         <button
           type="button" className="button" disabled={action.busy}
           onClick={() => action.run(async () => { setDone(false); await api.resetData(); setDone(true) })}
         >
-          Сбросить данные магазина
+          Сбросить данные стенда
         </button>
         {done && <p className="note note-good" role="status">Данные вернулись к начальным.</p>}
         <ErrorNote>{action.error}</ErrorNote>

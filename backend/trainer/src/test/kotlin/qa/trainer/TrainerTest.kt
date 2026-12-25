@@ -20,6 +20,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer
 import qa.lab.core.EvidenceType
 import qa.lab.core.FlagName
 import qa.lab.core.LabBus
+import qa.lab.core.MessagingFaults
 import qa.lab.core.ShopFaults
 import java.net.InetSocketAddress
 import java.util.concurrent.atomic.AtomicInteger
@@ -53,13 +54,15 @@ class TrainerTest {
     fun reset() {
         lab.activate(LabMode.CLEAN)
         challenges.resetProgress()
-        shopResets.set(0)
+        resets.set(0)
     }
 
     @Test
-    fun `в первом этапе десять заданий всех типов, и ни одно не выдаёт решение заранее`() {
-        assertThat(catalog.challenges).hasSize(10)
-        assertThat(catalog.challenges.map { it.check.type }).contains(*CheckType.entries.toTypedArray())
+    fun `в каждом разделе есть задания всех типов, и ни одно не выдаёт решение заранее`() {
+        assertThat(catalog.challenges.groupingBy { it.section }.eachCount()).isEqualTo(mapOf(Section.REST to 10, Section.MESSAGING to 8))
+        for (section in Section.entries) {
+            assertThat(catalog.challenges.filter { it.section == section }.map { it.check.type }).contains(*CheckType.entries.toTypedArray())
+        }
         catalog.challenges.forEach {
             val view = challenges.view(it.id)
             assertThat(view.breakdown).isNull()
@@ -72,7 +75,7 @@ class TrainerTest {
         challenges.start("expired-coupon")
 
         assertThat(bus.activeFaults()).containsExactly(ShopFaults.EXPIRED_COUPON)
-        assertThat(shopResets.get()).isEqualTo(1)
+        assertThat(resets.get()).describedAs("магазин и доставка").isEqualTo(2)
         assertThat(stand.state().faultIds).describedAs("дефект не раскрывается").isNull()
         assertThat(challenges.view("expired-coupon").summary.status).isEqualTo(ChallengeStatus.IN_PROGRESS)
     }
@@ -143,11 +146,11 @@ class TrainerTest {
         drive(started.id) { active -> if (active.any { it in sensitive }) 1 else 0 }
 
         val view = runs.view(started.id)
-        assertThat(started.steps).isEqualTo(ShopFaults.ALL.size + 2)
+        assertThat(started.steps).isEqualTo(catalog.faults.size + 2)
         assertThat(view.status).isEqualTo(TestRunStatus.COMPLETED)
         assertThat(view.killed).isEqualTo(2)
         assertThat(view.variants.mapNotNull { it.fault?.id }).containsExactlyInAnyOrderElementsOf(sensitive)
-        assertThat(runner.report(started.id)).contains("Поймано дефектов: 2 из 20", "Выжили")
+        assertThat(runner.report(started.id)).contains("Поймано дефектов: 2 из 33", "Выжили")
         assertThat(lab.current().mode).isEqualTo(LabMode.CLEAN)
     }
 
@@ -173,6 +176,15 @@ class TrainerTest {
         val good = runs.start("lost-kopeck")
         drive(good.id) { active -> active.size }
         assertThat(challenges.view("lost-kopeck").summary.status).isEqualTo(ChallengeStatus.SOLVED)
+    }
+
+    @Test
+    fun `прогон и охоту можно ограничить разделом`() {
+        assertThat(runs.start(null, Section.MESSAGING).steps).isEqualTo(MessagingFaults.ALL.size + 2)
+        repeat(5) {
+            hunts.start(5, Section.MESSAGING)
+            assertThat(MessagingFaults.ALL).containsAll(bus.activeFaults())
+        }
     }
 
     @Test
@@ -204,18 +216,18 @@ class TrainerTest {
         val view = stand.selectFaults(FaultSelection(setOf(ShopFaults.STOCK_RACE)))
         assertThat(view.mode).isEqualTo(LabMode.FREE)
         assertThat(view.faultIds).containsExactly(ShopFaults.STOCK_RACE)
-        assertThat(shopResets.get()).isZero()
+        assertThat(resets.get()).isZero()
         assertThatThrownBy { stand.selectFaults(FaultSelection(setOf("nope"))) }.isInstanceOf(ResponseStatusException::class.java)
     }
 
     @Test
-    fun `если магазин недоступен, режим не меняется`() {
+    fun `если стенд недоступен, режим не меняется`() {
         challenges.start("foreign-order")
-        shopIsDown = true
+        standIsDown = true
         try {
             assertThatThrownBy { hunts.start(2) }.isInstanceOf(ResponseStatusException::class.java)
         } finally {
-            shopIsDown = false
+            standIsDown = false
         }
 
         assertThat(lab.current().mode).isEqualTo(LabMode.CHALLENGE)
@@ -229,16 +241,16 @@ class TrainerTest {
     }
 
     companion object {
-        private val shopResets = AtomicInteger()
+        private val resets = AtomicInteger()
 
         @Volatile
-        private var shopIsDown = false
+        private var standIsDown = false
 
-        /** Вместо магазина — заглушка, которая считает сбросы данных. */
-        private val shop: HttpServer = HttpServer.create(InetSocketAddress("localhost", 0), 0).apply {
+        /** Вместо магазина и доставки — заглушка, которая считает сбросы данных. */
+        private val services: HttpServer = HttpServer.create(InetSocketAddress("localhost", 0), 0).apply {
             createContext("/internal/lab/reset") {
-                shopResets.incrementAndGet()
-                it.sendResponseHeaders(if (shopIsDown) 503 else 204, -1)
+                resets.incrementAndGet()
+                it.sendResponseHeaders(if (standIsDown) 503 else 204, -1)
                 it.close()
             }
             start()
@@ -246,8 +258,9 @@ class TrainerTest {
 
         @JvmStatic
         @DynamicPropertySource
-        fun shopUrl(registry: DynamicPropertyRegistry) {
-            registry.add("trainer.shop.url") { "http://localhost:${shop.address.port}" }
+        fun serviceUrls(registry: DynamicPropertyRegistry) {
+            registry.add("trainer.services.shop") { "http://localhost:${services.address.port}" }
+            registry.add("trainer.services.delivery") { "http://localhost:${services.address.port}" }
         }
     }
 }

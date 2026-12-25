@@ -1,4 +1,5 @@
 id: zombie-session
+section: REST
 level: 2
 title: Сессия-зомби
 tags: [REST, авторизация, безопасность]

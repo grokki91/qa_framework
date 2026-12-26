@@ -1,15 +1,18 @@
 package qa.shop.lab
 
+import org.springframework.dao.DataAccessException
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.security.crypto.password.PasswordEncoder
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionTemplate
 import qa.lab.core.FlagName
 import qa.lab.core.LabBus
 import qa.lab.core.WorldGuard
 import qa.lab.core.one
 import qa.shop.users.Role
 import qa.shop.users.UserRepository
+import java.sql.SQLException
 import java.util.UUID
 
 /**
@@ -22,6 +25,7 @@ class DataSeeder(
     private val users: UserRepository,
     private val lab: LabBus,
     private val guard: WorldGuard,
+    private val transactions: TransactionTemplate,
     passwords: PasswordEncoder,
 ) {
     private val passwordHash = checkNotNull(passwords.encode(PASSWORD))
@@ -33,9 +37,26 @@ class DataSeeder(
         else if (isEmpty("reviews")) seedReviews()
     }
 
-    @Transactional
+    /**
+     * Сброс блокирует все таблицы сразу, а незаконченный запрос держит часть из них. Чтобы они не ждали
+     * друг друга вечно, сброс отступает: отпускает всё, что успел занять, и пробует снова.
+     */
     fun reset() {
+        repeat(RESET_ATTEMPTS - 1) {
+            try {
+                return transactions.executeWithoutResult { replaceData() }
+            } catch (e: DataAccessException) {
+                if ((e.rootCause as? SQLException)?.sqlState != LOCK_TIMEOUT) throw e
+                Thread.sleep(50)
+            }
+        }
+        transactions.executeWithoutResult { replaceData() }
+    }
+
+    private fun replaceData() {
         guard.waitForHandlers()
+        // Меньше секунды, после которой PostgreSQL сам ищет взаимную блокировку и прерывает одного из участников
+        jdbc.sql("SET LOCAL lock_timeout = '200ms'").update()
         jdbc.sql(
             """
             TRUNCATE users, refresh_tokens, products, coupons, carts, cart_items, orders, order_items, idempotency_keys,
@@ -130,6 +151,8 @@ class DataSeeder(
     private data class SeedReview(val productId: Long, val author: UUID, val rating: Int, val text: String)
 
     companion object {
+        private const val RESET_ATTEMPTS = 20
+        private const val LOCK_TIMEOUT = "55P03"
         const val PASSWORD = "Password1"
         val BUYER: UUID = UUID.fromString("00000000-0000-4000-8000-000000000001")
         val ANNA: UUID = UUID.fromString("00000000-0000-4000-8000-000000000002")

@@ -9,7 +9,9 @@ import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.kafka.core.KafkaTemplate
+import org.springframework.transaction.support.TransactionTemplate
 import qa.lab.core.EvidenceType
 import qa.lab.core.FlagName
 import qa.lab.core.RealtimeFaults
@@ -24,8 +26,10 @@ import java.net.http.HttpResponse
 import java.net.http.WebSocket
 import java.time.Duration
 import java.util.UUID
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CompletionStage
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -36,6 +40,9 @@ class RealtimeTest : ShopTestBase() {
 
     @Autowired lateinit var stand: StandReset
     @Autowired lateinit var kafka: KafkaTemplate<String, String>
+
+    @Autowired lateinit var transactions: TransactionTemplate
+    @Autowired lateinit var jdbc: JdbcClient
 
     private val json = jacksonObjectMapper()
     private val http = HttpClient.newHttpClient()
@@ -238,6 +245,24 @@ class RealtimeTest : ShopTestBase() {
         val events = buyer().events(3).also { it.awaitStatuses("SHIPPED") }
         stand.reset()
         await().atMost(WAIT).until { chat.closeCode == 1012 && events.finished }
+    }
+
+    @Test
+    fun `сброс пропускает вперёд незаконченный запрос, а не мешает ему`() {
+        val started = CountDownLatch(1)
+        val request = CompletableFuture.runAsync {
+            transactions.executeWithoutResult {
+                // Порядок блокировок обратный сбросу: сообщение чата, а потом его автор
+                jdbc.sql("LOCK TABLE chat_messages IN ROW EXCLUSIVE MODE").update()
+                started.countDown()
+                Thread.sleep(500)
+                jdbc.sql("SELECT count(*) FROM (SELECT id FROM users FOR KEY SHARE)").query { _, _ -> 0 }.list()
+            }
+        }
+        started.await()
+        seeder.reset()
+        request.get(5, TimeUnit.SECONDS)
+        assertThat(api.get("/api/v1/products").ok().body["totalElements"].intValue()).isEqualTo(24)
     }
 
     @Test

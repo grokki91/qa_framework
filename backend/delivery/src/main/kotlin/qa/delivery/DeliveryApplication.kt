@@ -8,6 +8,7 @@ import org.springframework.amqp.core.DirectExchange
 import org.springframework.amqp.core.Queue
 import org.springframework.amqp.core.QueueBuilder
 import org.springframework.amqp.core.TopicExchange
+import org.springframework.boot.rabbitmq.autoconfigure.RabbitTemplateCustomizer
 import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan
@@ -57,6 +58,13 @@ class InfrastructureConfig {
     /** Сюда попадают только временные сбои: испорченные события обработчик сам отправляет в DLT. */
     @Bean
     fun kafkaErrorHandler() = DefaultErrorHandler(FixedBackOff(500, FixedBackOff.UNLIMITED_ATTEMPTS))
+
+    /**
+     * Сообщения уходят только после фиксации транзакции в базе. Иначе быстрый курьер ответит раньше,
+     * чем сервис сохранит его задачу, и честный ответ попадёт в недоставленные.
+     */
+    @Bean
+    fun sendAfterCommit() = RabbitTemplateCustomizer { it.isChannelTransacted = true }
 
     /**
      * Уведомления: topic-обменник раскладывает сообщения по каналам. Неудачная отправка уходит в очередь

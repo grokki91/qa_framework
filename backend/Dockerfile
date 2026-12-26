@@ -1,5 +1,6 @@
 # syntax=docker/dockerfile:1
-FROM gradle:9.9.4-jdk21-alpine AS build
+# Не alpine: генератору кода gRPC нужна glibc
+FROM gradle:9.9.4-jdk21 AS build
 WORKDIR /src
 COPY . .
 RUN --mount=type=cache,target=/home/gradle/.gradle,sharing=locked \
@@ -14,7 +15,7 @@ ENTRYPOINT ["java", "-jar", "app.jar"]
 
 FROM runtime AS shop
 COPY --from=build /src/shop/build/libs/shop-0.1.0.jar app.jar
-EXPOSE 8080
+EXPOSE 8080 9090
 
 FROM runtime AS delivery
 COPY --from=build /src/delivery/build/libs/delivery-0.1.0.jar app.jar

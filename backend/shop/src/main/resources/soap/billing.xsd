@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Контракт бухгалтерии. Из этой схемы собирается WSDL, по ней же проверяются запросы. -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns="http://qa.polygon/billing/v1"
+           targetNamespace="http://qa.polygon/billing/v1"
+           elementFormDefault="qualified">
+
+    <xs:element name="GetInvoiceRequest">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="orderId" type="xs:long"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:element name="GetInvoiceResponse">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="number" type="xs:string"/>
+                <xs:element name="orderId" type="xs:long"/>
+                <xs:element name="orderStatus" type="xs:string"/>
+                <xs:element name="line" type="InvoiceLine" maxOccurs="unbounded"/>
+                <xs:element name="discount" type="xs:decimal"/>
+                <xs:element name="deliveryFee" type="xs:decimal"/>
+                <xs:element name="total" type="xs:decimal"/>
+                <xs:element name="vat" type="xs:decimal"/>
+                <xs:element name="refunded" type="xs:decimal"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:complexType name="InvoiceLine">
+        <xs:sequence>
+            <xs:element name="sku" type="xs:string"/>
+            <xs:element name="name" type="xs:string"/>
+            <xs:element name="unitPrice" type="xs:decimal"/>
+            <xs:element name="quantity" type="xs:int"/>
+            <xs:element name="amount" type="xs:decimal"/>
+        </xs:sequence>
+    </xs:complexType>
+
+    <xs:element name="RefundRequest">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="requestId" type="RequestId"/>
+                <xs:element name="orderId" type="xs:long"/>
+                <xs:element name="amount" type="RefundAmount"/>
+                <xs:element name="reason" type="xs:string" minOccurs="0"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:element name="RefundResponse">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="refundId" type="xs:long"/>
+                <xs:element name="orderId" type="xs:long"/>
+                <xs:element name="amount" type="xs:decimal"/>
+                <xs:element name="refundedTotal" type="xs:decimal"/>
+                <xs:element name="remaining" type="xs:decimal"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <!-- Лежит в detail каждой ошибки -->
+    <xs:element name="ErrorDetail">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="code" type="xs:string"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <xs:simpleType name="RequestId">
+        <xs:restriction base="xs:string">
+            <xs:minLength value="1"/>
+            <xs:maxLength value="64"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="RefundAmount">
+        <xs:restriction base="xs:decimal">
+            <xs:minInclusive value="0.01"/>
+            <xs:maxInclusive value="9999999999.99"/>
+            <xs:fractionDigits value="2"/>
+        </xs:restriction>
+    </xs:simpleType>
+</xs:schema>

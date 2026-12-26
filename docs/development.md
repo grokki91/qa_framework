@@ -23,12 +23,26 @@ val rounding = if (lab.isFaultOn(ShopFaults.DISCOUNT_TRUNCATED)) RoundingMode.DO
 
 Магазин публикует события через таблицу `outbox`: событие сохраняется в одной транзакции с заказом, `OutboxPublisher` переносит его в Kafka.
 
+## GraphQL, SOAP и gRPC
+
+Все три протокола живут в магазине рядом с REST и пользуются теми же сервисами. Контракт пишется первым, код — по нему:
+
+| Протокол | Контракт | Код |
+|---|---|---|
+| GraphQL | `shop/src/main/resources/graphql/schema.graphqls` | `qa.shop.graphql` |
+| SOAP | `shop/src/main/resources/soap/billing.xsd`, WSDL собирается из него | `qa.shop.billing` |
+| gRPC | `shop/src/main/proto/warehouse.proto` | `qa.shop.warehouse` |
+
+- Доступ проверяется внутри протокола, а не в `SecurityConfig`: отказ должен прийти в его формате.
+- Поля графа загружаются через `GraphStore` сразу для всего списка. Каждый метод — одна выборка, она попадает в `extensions.dbQueries`.
+- Резерв склада сразу уменьшает `products.stock`. Поэтому REST, поставки и заказы ничего не знают о резервах.
+
 ## Добавить дефект
 
 1. Требование, которое он нарушает, должно быть в `trainer/src/main/resources/lab/requirements.yaml`. Один дефект — одно требование.
-2. Идентификатор — в `ShopFaults` или `MessagingFaults`, описание — в `lab/faults.yaml`. Если списки разойдутся, тренажёр не запустится.
+2. Идентификатор — в `ShopFaults`, `MessagingFaults` или `ProtocolFaults`, описание — в `lab/faults.yaml`. Если списки разойдутся, тренажёр не запустится.
 3. Ветка с дефектом — в коде сервиса.
-4. Эталонная проверка — в `FaultMatrixTest` (REST), `MessagingTest` (события и поставки) или `DeliveryTest`. Тест убедится, что дефект ловится своей проверкой и не ломает чужие.
+4. Эталонная проверка — в `FaultMatrixTest` (REST), `MessagingTest` (события и поставки), `ProtocolsTest` (GraphQL, SOAP, gRPC) или `DeliveryTest`. Тест убедится, что дефект ловится своей проверкой и не ломает чужие.
 
 ## Добавить задание
 
@@ -41,7 +55,7 @@ val rounding = if (lab.isFaultOn(ShopFaults.DISCOUNT_TRUNCATED)) RoundingMode.DO
 | `ANSWER` | решающий вводит ответ |
 | `AUTOTEST` | автотест зелёный на исправной версии и красный на сломанной |
 
-Затем добавьте решение в `e2e/test_rest.py` или `e2e/test_messaging.py`. Без него `test_every_challenge_is_covered` не пройдёт.
+Затем добавьте решение в `e2e/test_rest.py`, `e2e/test_messaging.py` или `e2e/test_protocols.py`. Без него `test_every_challenge_is_covered` не пройдёт.
 
 ## Тесты
 
@@ -69,7 +83,7 @@ cd web && npm install && npm run dev
 
 | Запрос | Ответ |
 |---|---|
-| `POST /api/runner/start` | `<id прогона> <число шагов>`. Параметр `challenge=<id>` проверяет одно задание, `section=REST` или `section=MESSAGING` — один раздел |
+| `POST /api/runner/start` | `<id прогона> <число шагов>`. Параметр `challenge=<id>` проверяет одно задание, `section=REST`, `section=MESSAGING` или `section=PROTOCOLS` — один раздел |
 | `POST /api/runner/<id>/next` | `STEP\|номер\|всего\|название` или `DONE` |
 | `POST /api/runner/<id>/result?exitCode=<код>` | результат текущего шага |
 | `GET /api/runner/<id>/report` | итог текстом |

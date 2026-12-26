@@ -28,8 +28,9 @@ class DataSeeder(
 
     @Transactional
     fun seedIfEmpty() {
-        val empty = jdbc.sql("SELECT count(*) FROM users").one<Long>() == 0L
-        if (empty) seed()
+        if (isEmpty("users")) seed()
+        // Стенд обновили с прошлой версии: остальные данные уже есть, отзывов ещё нет
+        else if (isEmpty("reviews")) seedReviews()
     }
 
     @Transactional
@@ -38,7 +39,7 @@ class DataSeeder(
         jdbc.sql(
             """
             TRUNCATE users, refresh_tokens, products, coupons, carts, cart_items, orders, order_items, idempotency_keys,
-                     outbox, supplies
+                     outbox, supplies, reviews, refunds, reservations
             RESTART IDENTITY
             """
         ).update()
@@ -73,11 +74,19 @@ class DataSeeder(
             """
         ).update()
 
-        val flag = lab.flag(FlagName.FOREIGN_ORDER)
+        val flag = lab.flag(FlagName.FOREIGN_ORDER) ?: lab.flag(FlagName.GRAPH_WALK)
         val annasComment = if (flag == null) "Позвоните за час" else "Ключ от постамата: $flag"
         order(BUYER, "DELIVERED", "Москва, ул. Тестовая, 1", null, productId = 3, quantity = 1)
         order(ANNA, "PAID", "Казань, ул. Соседская, 5, кв. 12", annasComment, productId = 1, quantity = 1)
         order(BUYER, "SHIPPED", "Москва, ул. Тестовая, 1", "Оставить у двери", productId = 5, quantity = 2)
+        seedReviews()
+    }
+
+    private fun isEmpty(table: String) = jdbc.sql("SELECT count(*) FROM $table").one<Long>() == 0L
+
+    private fun seedReviews() = REVIEWS.forEach {
+        jdbc.sql("INSERT INTO reviews (product_id, user_id, rating, text) VALUES (:product, :user, :rating, :text)")
+            .param("product", it.productId).param("user", it.author).param("rating", it.rating).param("text", it.text).update()
     }
 
     private fun order(userId: UUID, status: String, address: String, comment: String?, productId: Long, quantity: Int) {
@@ -105,6 +114,8 @@ class DataSeeder(
         val sku: String, val name: String, val category: String, val price: String, val stock: Int,
         val description: String, val active: Boolean = true,
     )
+
+    private data class SeedReview(val productId: Long, val author: UUID, val rating: Int, val text: String)
 
     companion object {
         const val PASSWORD = "Password1"
@@ -139,6 +150,16 @@ class DataSeeder(
             SeedProduct("SP-4005", "Рюкзак Marshrut", "sport", "5490.00", 14, "Объём 28 литров"),
             SeedProduct("LTD-9001", "Плюшевый баг, лимитированный", "limited", "9990.00", 1, "Последний экземпляр"),
             SeedProduct("LTD-9002", "Значок «Нашёл в проде»", "limited", "1000.00", 5, "Выпущено 5 штук"),
+        )
+
+        private val REVIEWS = listOf(
+            SeedReview(1, ANNA, 5, "Шумоподавление спасает в метро"),
+            SeedReview(3, BUYER, 4, "Тихая, но батарейка села за месяц"),
+            SeedReview(5, BUYER, 5, "Кабель как кабель"),
+            SeedReview(8, ANNA, 5, "Примеры из жизни"),
+            SeedReview(10, BUYER, 3, "Половину историй я уже слышал"),
+            SeedReview(14, ANNA, 5, "Чай всегда OK"),
+            SeedReview(14, BUYER, 4, "Коллеги завидуют"),
         )
     }
 }

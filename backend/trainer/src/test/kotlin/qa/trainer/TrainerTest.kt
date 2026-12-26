@@ -3,6 +3,7 @@ package qa.trainer
 import com.sun.net.httpserver.HttpServer
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
+import org.awaitility.Awaitility.await
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -21,8 +22,10 @@ import qa.lab.core.EvidenceType
 import qa.lab.core.FlagName
 import qa.lab.core.LabBus
 import qa.lab.core.MessagingFaults
+import qa.lab.core.ProtocolFaults
 import qa.lab.core.ShopFaults
 import java.net.InetSocketAddress
+import java.time.Duration
 import java.util.concurrent.atomic.AtomicInteger
 
 @TestConfiguration(proxyBeanMethods = false)
@@ -59,7 +62,7 @@ class TrainerTest {
 
     @Test
     fun `в каждом разделе есть задания всех типов, и ни одно не выдаёт решение заранее`() {
-        assertThat(catalog.challenges.groupingBy { it.section }.eachCount()).isEqualTo(mapOf(Section.REST to 10, Section.MESSAGING to 8))
+        assertThat(catalog.challenges.groupingBy { it.section }.eachCount()).isEqualTo(mapOf(Section.REST to 10, Section.MESSAGING to 8, Section.PROTOCOLS to 8))
         for (section in Section.entries) {
             assertThat(catalog.challenges.filter { it.section == section }.map { it.check.type }).contains(*CheckType.entries.toTypedArray())
         }
@@ -91,8 +94,11 @@ class TrainerTest {
 
         bus.recordEvidence(EvidenceType.EXPIRED_COUPON_ORDER)
         evidence.check()
+        // След мог забрать и сам EvidenceWatcher по расписанию: тогда решение запишется чуть позже
+        await().atMost(Duration.ofSeconds(5)).untilAsserted {
+            assertThat(challenges.view("expired-coupon").summary.status).isEqualTo(ChallengeStatus.SOLVED)
+        }
         val view = challenges.view("expired-coupon")
-        assertThat(view.summary.status).isEqualTo(ChallengeStatus.SOLVED)
         assertThat(view.summary.score).isEqualTo(100)
         assertThat(view.breakdown!!.faults.map { it.id }).containsExactly(ShopFaults.EXPIRED_COUPON)
     }
@@ -150,7 +156,7 @@ class TrainerTest {
         assertThat(view.status).isEqualTo(TestRunStatus.COMPLETED)
         assertThat(view.killed).isEqualTo(2)
         assertThat(view.variants.mapNotNull { it.fault?.id }).containsExactlyInAnyOrderElementsOf(sensitive)
-        assertThat(runner.report(started.id)).contains("Поймано дефектов: 2 из 33", "Выжили")
+        assertThat(runner.report(started.id)).contains("Поймано дефектов: 2 из ${catalog.faults.size}", "Выжили")
         assertThat(lab.current().mode).isEqualTo(LabMode.CLEAN)
     }
 
@@ -181,6 +187,7 @@ class TrainerTest {
     @Test
     fun `прогон и охоту можно ограничить разделом`() {
         assertThat(runs.start(null, Section.MESSAGING).steps).isEqualTo(MessagingFaults.ALL.size + 2)
+        assertThat(runs.start(null, Section.PROTOCOLS).steps).isEqualTo(ProtocolFaults.ALL.size + 2)
         repeat(5) {
             hunts.start(5, Section.MESSAGING)
             assertThat(MessagingFaults.ALL).containsAll(bus.activeFaults())

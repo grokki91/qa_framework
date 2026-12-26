@@ -23,6 +23,30 @@ spring:
   web:
     error:
       include-message: never
+  graphql:
+    graphiql:
+      enabled: true
+  webservices:
+    path: /ws
+    servlet:
+      init:
+        # Адрес сервиса в WSDL берётся из запроса, а не из настроек
+        transformWsdlLocations: true
+  grpc:
+    server:
+      port: ${GRPC_PORT:9090}
+      reflection:
+        enabled: true
+  autoconfigure:
+    # Доступ к gRPC проверяет WarehouseAccess. Стандартная защита закрыла бы и рефлексию, без которой не работают grpcurl и Postman
+    exclude:
+      - org.springframework.boot.grpc.server.autoconfigure.security.GrpcServerSecurityAutoConfiguration
+      - org.springframework.boot.grpc.server.autoconfigure.security.GrpcServerOAuth2ResourceServerAutoConfiguration
+  task:
+    scheduling:
+      pool:
+        # Зависшая отправка в Kafka не должна задерживать резервы и потоки остатков
+        size: 3
 
 server:
   port: ${PORT:8080}
@@ -52,3 +76,6 @@ shop:
     race-window: 60ms
   outbox:
     interval: 200ms
+  warehouse:
+    expire-interval: 300ms
+    watch-interval: 200ms

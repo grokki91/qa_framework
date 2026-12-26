@@ -17,6 +17,9 @@ export function StandPage() {
         <table>
           <tbody>
             <tr><th scope="row">Магазин</th><td><code>{links?.shop}/api/v1</code>, <ToolLink to="shop" path="/swagger-ui.html">Swagger</ToolLink>, <ToolLink to="shop" path="/v3/api-docs">OpenAPI</ToolLink></td></tr>
+            <tr><th scope="row">GraphQL</th><td><code>{links?.shop}/graphql</code>, <ToolLink to="shop" path="/graphiql">редактор GraphiQL</ToolLink></td></tr>
+            <tr><th scope="row">SOAP</th><td><code>{links?.shop}/ws</code>, <ToolLink to="shop" path="/ws/billing.wsdl">WSDL</ToolLink>, нужен токен сотрудника</td></tr>
+            <tr><th scope="row">gRPC</th><td><code>{links?.grpc}</code> без TLS, рефлексия включена, нужен токен сотрудника</td></tr>
             <tr><th scope="row">Доставка</th><td><code>{links?.delivery}/api/v1</code>, <ToolLink to="delivery" path="/swagger-ui.html">Swagger</ToolLink>, авторизация не нужна</td></tr>
             <tr><th scope="row">Kafka</th><td><code>{links?.kafka}</code>, <ToolLink to="kafkaConsole">веб-консоль</ToolLink></td></tr>
             <tr><th scope="row">RabbitMQ</th><td><code>{links?.rabbit}</code>, <ToolLink to="rabbitConsole">веб-консоль</ToolLink>, логин и пароль <code>qa</code></td></tr>
@@ -50,7 +53,7 @@ export function StandPage() {
           <tbody>
             <tr><td><code>buyer@qa.local</code></td><td>CUSTOMER</td><td>Покупатель с двумя заказами</td></tr>
             <tr><td><code>anna@qa.local</code></td><td>CUSTOMER</td><td>Второй покупатель для проверки доступа</td></tr>
-            <tr><td><code>support@qa.local</code></td><td>SUPPORT</td><td>Двигает статусы заказов</td></tr>
+            <tr><td><code>support@qa.local</code></td><td>SUPPORT</td><td>Двигает статусы заказов, работает с бухгалтерией и складом</td></tr>
             <tr><td><code>admin@qa.local</code></td><td>ADMIN</td><td>Управляет каталогом, видит сводку</td></tr>
           </tbody>
         </table>

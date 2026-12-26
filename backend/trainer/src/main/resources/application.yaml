@@ -38,4 +38,5 @@ trainer:
     rabbit-console: http://localhost:${RABBIT_CONSOLE_PORT:15672}
     kafka: 127.0.0.1:${KAFKA_PORT:9092}
     rabbit: localhost:${RABBIT_PORT:5672}
+    grpc: localhost:${GRPC_PORT:9090}
     postgres: localhost:${POSTGRES_PORT:5433}

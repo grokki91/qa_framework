@@ -197,3 +197,87 @@
   requirement: CUR-3
   title: Можно закрыть чужой заказ без задачи
   explanation: Если `taskId` неизвестен, сервис верит номеру заказа из сообщения. Так «доставляется» даже неоплаченный заказ.
+- section: PROTOCOLS
+  id: graphql.cursor-skips-ties
+  area: "GraphQL: витрина"
+  requirement: GQL-3
+  title: Курсор теряет товары с одинаковой ценой
+  explanation: При сортировке по цене следующая страница начинается со строго большей цены. Если страница кончилась между двумя товарами с равной ценой, второй не покажут никогда.
+- section: PROTOCOLS
+  id: graphql.nested-orders
+  area: "GraphQL: витрина"
+  requirement: GQL-4
+  title: Через отзыв видны заказы его автора
+  explanation: "Прямой запрос чужого заказа закрыт, а поле `author.orders` владельца не проверяет. Путь «товар → отзыв → автор → заказы» открыт даже без токена."
+- section: PROTOCOLS
+  id: graphql.no-depth-limit
+  area: "GraphQL: витрина"
+  requirement: GQL-5
+  title: Глубина запроса не ограничена
+  explanation: Связь «товар → отзыв → товар» можно раскручивать сколько угодно. Один короткий запрос заставляет сервер собирать огромный ответ.
+- section: PROTOCOLS
+  id: graphql.n-plus-one
+  area: "GraphQL: витрина"
+  requirement: GQL-6
+  title: Отзывы загружаются отдельным запросом для каждого товара
+  explanation: "Классическая проблема N+1. Ответ верный, но на 20 товаров уходит 20 выборок вместо одной. На маленьких тестовых данных это не заметно."
+- section: PROTOCOLS
+  id: graphql.silent-mutation
+  area: "GraphQL: витрина"
+  requirement: GQL-2
+  title: Неудачное добавление в корзину выглядит успешным
+  explanation: "Если товара не хватает, `addToCart` возвращает прежнюю корзину без `errors`. Клиент уверен, что всё получилось."
+- section: PROTOCOLS
+  id: soap.vat-on-top
+  area: "SOAP: бухгалтерия"
+  requirement: SOAP-4
+  title: НДС считается сверху, а не выделяется из суммы
+  explanation: "Вместо `total` × 20 / 120 берётся `total` × 20 / 100. Со 120 рублей получается налог 24 вместо 20."
+- section: PROTOCOLS
+  id: soap.refund-exceeds-total
+  area: "SOAP: бухгалтерия"
+  requirement: SOAP-5
+  title: Частями можно вернуть больше, чем стоил заказ
+  explanation: Каждый возврат сравнивается с суммой заказа, но прошлые возвраты не учитываются.
+- section: PROTOCOLS
+  id: soap.refund-duplicate
+  area: "SOAP: бухгалтерия"
+  requirement: SOAP-6
+  title: Повтор запроса возвращает деньги ещё раз
+  explanation: "`requestId` сохраняется, но не проверяется. Если ответ потерялся и клиент повторил запрос, покупатель получит деньги дважды."
+- section: PROTOCOLS
+  id: soap.schema-not-checked
+  area: "SOAP: бухгалтерия"
+  requirement: SOAP-3
+  title: Нарушения XSD не останавливают запрос
+  explanation: Схема запрещает отрицательную сумму, но сервер её не применяет. Возврат на −100 увеличивает сумму, доступную для следующих возвратов.
+- section: PROTOCOLS
+  id: grpc.wrong-status
+  area: "gRPC: склад"
+  requirement: GRPC-2
+  title: Нехватка товара выглядит как поломка сервера
+  explanation: "Вместо `FAILED_PRECONDITION` приходит `INTERNAL`. Клиент повторяет запрос, хотя это бесполезно, а дежурный получает ложную тревогу."
+- section: PROTOCOLS
+  id: grpc.reserve-never-expires
+  area: "gRPC: склад"
+  requirement: GRPC-4
+  title: Истёкший резерв не снимается
+  explanation: Срок резерва записывается, но никто за ним не следит. Брошенные корзины навсегда забирают товар из продажи.
+- section: PROTOCOLS
+  id: grpc.double-release
+  area: "gRPC: склад"
+  requirement: GRPC-5
+  title: Повторное снятие резерва создаёт товар из воздуха
+  explanation: "`Release` не смотрит на статус резерва. Каждый повтор добавляет в остаток товар, которого на складе нет."
+- section: PROTOCOLS
+  id: grpc.watch-decrease-only
+  area: "gRPC: склад"
+  requirement: GRPC-6
+  title: Поток молчит, когда товара становится больше
+  explanation: "`WatchStock` сообщает о продажах и резервах, но не о возврате товара. Подписчик показывает «нет в наличии», хотя товар снова есть."
+- section: PROTOCOLS
+  id: grpc.watch-open-access
+  area: "gRPC: склад"
+  requirement: GRPC-1
+  title: Потоковый метод доступен покупателю
+  explanation: "Роль проверяется только для обычных вызовов. На `WatchStock` может подписаться любой, у кого есть токен."

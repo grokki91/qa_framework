@@ -23,6 +23,7 @@ import qa.lab.core.FlagName
 import qa.lab.core.LabBus
 import qa.lab.core.MessagingFaults
 import qa.lab.core.ProtocolFaults
+import qa.lab.core.RealtimeFaults
 import qa.lab.core.ShopFaults
 import java.net.InetSocketAddress
 import java.time.Duration
@@ -62,7 +63,8 @@ class TrainerTest {
 
     @Test
     fun `в каждом разделе есть задания всех типов, и ни одно не выдаёт решение заранее`() {
-        assertThat(catalog.challenges.groupingBy { it.section }.eachCount()).isEqualTo(mapOf(Section.REST to 10, Section.MESSAGING to 8, Section.PROTOCOLS to 8))
+        assertThat(catalog.challenges.groupingBy { it.section }.eachCount())
+            .isEqualTo(mapOf(Section.REST to 10, Section.MESSAGING to 8, Section.PROTOCOLS to 8, Section.REALTIME to 7))
         for (section in Section.entries) {
             assertThat(catalog.challenges.filter { it.section == section }.map { it.check.type }).contains(*CheckType.entries.toTypedArray())
         }
@@ -188,6 +190,7 @@ class TrainerTest {
     fun `прогон и охоту можно ограничить разделом`() {
         assertThat(runs.start(null, Section.MESSAGING).steps).isEqualTo(MessagingFaults.ALL.size + 2)
         assertThat(runs.start(null, Section.PROTOCOLS).steps).isEqualTo(ProtocolFaults.ALL.size + 2)
+        assertThat(runs.start(null, Section.REALTIME).steps).isEqualTo(RealtimeFaults.ALL.size + 2)
         repeat(5) {
             hunts.start(5, Section.MESSAGING)
             assertThat(MessagingFaults.ALL).containsAll(bus.activeFaults())

@@ -39,7 +39,8 @@ class DataSeeder(
         jdbc.sql(
             """
             TRUNCATE users, refresh_tokens, products, coupons, carts, cart_items, orders, order_items, idempotency_keys,
-                     outbox, supplies, reviews, refunds, reservations
+                     outbox, supplies, reviews, refunds, reservations,
+                     order_history, chat_messages
             RESTART IDENTITY
             """
         ).update()
@@ -80,6 +81,17 @@ class DataSeeder(
         order(ANNA, "PAID", "Казань, ул. Соседская, 5, кв. 12", annasComment, productId = 1, quantity = 1)
         order(BUYER, "SHIPPED", "Москва, ул. Тестовая, 1", "Оставить у двери", productId = 5, quantity = 2)
         seedReviews()
+        seedHistory()
+    }
+
+    private fun seedHistory() {
+        val key = lab.flag(FlagName.FOREIGN_PAST) ?: "у курьера"
+        jdbc.sql(
+            """
+            INSERT INTO order_history (order_id, status, note)
+            SELECT id, status, CASE WHEN user_id = :anna THEN :note END FROM orders ORDER BY id
+            """
+        ).param("anna", ANNA).param("note", "Код от постамата: $key").update()
     }
 
     private fun isEmpty(table: String) = jdbc.sql("SELECT count(*) FROM $table").one<Long>() == 0L

@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "QA-полигон",
-    "description": "Магазин (REST, GraphQL, SOAP), доставка и RabbitMQ учебного стенда. Для gRPC формат коллекций не подходит: создайте запрос через New → gRPC, адрес `localhost:9090`. Начните с запроса «Войти: покупатель»: токен сохранится сам и подставится в остальные запросы.\n\nПроверки в коллекции описывают исправную версию и покрывают только основной путь. Остальное — ваша работа.",
+    "description": "Магазин (REST, GraphQL, SOAP), доставка и RabbitMQ учебного стенда. Для gRPC и WebSocket формат коллекций не подходит: создайте запрос через New → gRPC (`localhost:9090`) или New → WebSocket (`ws://localhost:8080/chat`). Начните с запроса «Войти: покупатель»: токен сохранится сам и подставится в остальные запросы.\n\nПроверки в коллекции описывают исправную версию и покрывают только основной путь. Остальное — ваша работа.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -1313,6 +1313,57 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Статус 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "История статусов (SSE)",
+          "request": {
+            "description": "Заказ 1 уже доставлен, поэтому поток сразу закрывается. Для нового заказа он останется открытым.",
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "text/event-stream"
+              },
+              {
+                "key": "Last-Event-ID",
+                "value": "0"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/orders/1/events",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders",
+                "1",
+                "events"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Заказ доставлен', () => pm.expect(pm.response.text()).to.include('DELIVERED'));"
                 ]
               }
             }

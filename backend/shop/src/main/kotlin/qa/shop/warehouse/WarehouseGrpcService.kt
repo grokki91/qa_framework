@@ -20,8 +20,6 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.grpc.server.GlobalServerInterceptor
 import org.springframework.grpc.server.exception.GrpcExceptionHandler
-import org.springframework.security.oauth2.jwt.JwtDecoder
-import org.springframework.security.oauth2.jwt.JwtException
 import org.springframework.stereotype.Component
 import org.springframework.stereotype.Service
 import qa.lab.core.FlagName
@@ -35,9 +33,8 @@ import qa.polygon.warehouse.v1.ReserveRequest
 import qa.polygon.warehouse.v1.Stock
 import qa.polygon.warehouse.v1.WarehouseGrpc
 import qa.polygon.warehouse.v1.WatchStockRequest
+import qa.shop.auth.TokenUsers
 import qa.shop.users.User
-import qa.shop.users.UserRepository
-import java.util.UUID
 
 /** Склад для внутренних систем. Контракт — в `warehouse.proto`. */
 @Service
@@ -89,7 +86,7 @@ fun StockLevel.toMessage(withKey: Boolean, lab: LabBus): Stock {
 /** Пускает к складу только сотрудников. Проверка состояния и рефлексия открыты всем. */
 @Component
 @GlobalServerInterceptor
-class WarehouseAccess(private val jwt: JwtDecoder, private val users: UserRepository, private val lab: LabBus) : ServerInterceptor {
+class WarehouseAccess(private val tokens: TokenUsers, private val lab: LabBus) : ServerInterceptor {
 
     override fun <Q : Any, R : Any> interceptCall(
         call: ServerCall<Q, R>, headers: Metadata, next: ServerCallHandler<Q, R>,
@@ -111,12 +108,7 @@ class WarehouseAccess(private val jwt: JwtDecoder, private val users: UserReposi
 
     private fun userOf(header: String?): User? {
         if (header == null || !header.startsWith("Bearer ", ignoreCase = true)) return null
-        val subject = try {
-            jwt.decode(header.substring("Bearer ".length).trim()).subject
-        } catch (_: JwtException) {
-            return null
-        }
-        return runCatching { UUID.fromString(subject) }.getOrNull()?.let(users::findById)
+        return tokens.find(header.substring("Bearer ".length).trim())
     }
 
     companion object {

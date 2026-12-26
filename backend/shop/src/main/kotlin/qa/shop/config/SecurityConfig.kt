@@ -1,6 +1,7 @@
 package qa.shop.config
 
 import com.nimbusds.jose.jwk.source.ImmutableSecret
+import jakarta.servlet.DispatcherType
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.core.convert.converter.Converter
@@ -50,8 +51,10 @@ class SecurityConfig(properties: ShopProperties) {
                 it.requestMatchers(HttpMethod.GET, "/api/v1/products/**", "/api/v1/categories").permitAll()
                 it.requestMatchers("/api/v1/products/**", "/api/v1/admin/**").hasRole("ADMIN")
                 it.requestMatchers(HttpMethod.PATCH, "/api/v1/orders/*/status").hasAnyRole("SUPPORT", "ADMIN")
-                // Здесь доступ проверяется внутри: GraphQL и SOAP сообщают об отказе в теле ответа
-                it.requestMatchers("/graphql", "/graphiql", "/ws/**").permitAll()
+                // Продолжение уже проверенного запроса: так Spring завершает поток SSE
+                it.dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()
+                // Здесь доступ проверяется внутри: GraphQL, SOAP и чат сообщают об отказе по-своему
+                it.requestMatchers("/graphql", "/graphiql", "/ws/**", "/chat").permitAll()
                 it.requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**", "/v3/api-docs.yaml").permitAll()
                 it.requestMatchers("/actuator/health", "/internal/lab/**", "/error").permitAll()
                 it.anyRequest().authenticated()

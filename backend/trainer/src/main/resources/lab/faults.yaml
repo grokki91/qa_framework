@@ -281,3 +281,63 @@
   requirement: GRPC-1
   title: Потоковый метод доступен покупателю
   explanation: "Роль проверяется только для обычных вызовов. На `WatchStock` может подписаться любой, у кого есть токен."
+- section: REALTIME
+  id: sse.replay-lost
+  area: "SSE: статусы заказа"
+  requirement: SSE-3
+  title: После обрыва связи пропущенные события не приходят
+  explanation: Сервер не смотрит на `Last-Event-ID` и начинает с текущего статуса. Всё, что случилось за время обрыва, потеряно.
+- section: REALTIME
+  id: sse.replay-foreign
+  area: "SSE: статусы заказа"
+  requirement: SSE-4
+  title: При догонке приходят события чужих заказов
+  explanation: Номера событий общие на все заказы. Запрос пропущенного сравнивает только номер и забывает про заказ.
+- section: REALTIME
+  id: sse.endless-reconnect
+  area: "SSE: статусы заказа"
+  requirement: SSE-5
+  title: Завершённый поток не говорит клиенту остановиться
+  explanation: Вместо 204 приходит пустой ответ 200. Браузер считает это обрывом и подключается снова каждые несколько секунд, пока открыта вкладка.
+- section: REALTIME
+  id: chat.role-trusted
+  area: "WebSocket: чат с поддержкой"
+  requirement: WS-5
+  title: Можно написать от имени поддержки
+  explanation: Сервер берёт поле `role` из сообщения. Мошенник пишет как сотрудник и просит данные карты.
+- section: REALTIME
+  id: chat.duplicate-message
+  area: "WebSocket: чат с поддержкой"
+  requirement: WS-4
+  title: Повтор сообщения попадает в чат ещё раз
+  explanation: "`clientId` сохраняется, но не проверяется. После переподключения клиент повторяет отправку, и в чате появляются дубли."
+- section: REALTIME
+  id: chat.leak-to-others
+  area: "WebSocket: чат с поддержкой"
+  requirement: WS-3
+  title: Сообщения видят участники чужих чатов
+  explanation: Рассылка идёт всем, кто открыл любой чат. Один человек за компьютером этого не заметит, нужны два разных заказа.
+- section: REALTIME
+  id: chat.error-closes
+  area: "WebSocket: чат с поддержкой"
+  requirement: WS-6
+  title: Любая ошибка рвёт соединение
+  explanation: Ошибка приходит, но следом сервер закрывает соединение. Опечатка в одном сообщении лишает клиента всех следующих.
+- section: REALTIME
+  id: flow.courier-not-streamed
+  area: Сквозные сценарии
+  requirement: FLOW-1
+  title: Доставка курьером не видна в потоке
+  explanation: "Статус `DELIVERED` от курьера меняет заказ, но не попадает в историю для SSE. Если тот же шаг делает сотрудник через REST, всё работает."
+- section: REALTIME
+  id: flow.cancel-without-refund
+  area: Сквозные сценарии
+  requirement: FLOW-2
+  title: Отмена не возвращает деньги
+  explanation: Заказ отменён, товар вернулся на склад, письмо ушло. А в бухгалтерии возврата нет.
+- section: REALTIME
+  id: flow.address-truncated
+  area: Сквозные сценарии
+  requirement: FLOW-3
+  title: Курьер получает обрезанный адрес
+  explanation: Магазин принимает 300 символов, а в сервисе доставки поле рассчитано на 100. Конец адреса, обычно квартира и домофон, теряется.

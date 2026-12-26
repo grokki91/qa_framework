@@ -22,6 +22,7 @@ import qa.lab.core.LabBus
 import qa.lab.core.MessageHeaders
 import qa.lab.core.MessagingFaults
 import qa.lab.core.Rabbit
+import qa.lab.core.RealtimeFaults
 import qa.lab.core.Topics
 import qa.lab.core.WorldGuard
 import qa.lab.core.oneOrNull
@@ -101,7 +102,7 @@ class OrderEventsListener(
         val event: OrderEvent
         val status: DeliveryStatus
         try {
-            event = mapper.readValue(record.value().orEmpty(), OrderEvent::class.java)
+            event = shortened(mapper.readValue(record.value().orEmpty(), OrderEvent::class.java))
             status = statusFor(event.eventType) ?: return sendToDeadLetters(record, "Неизвестный eventType ${event.eventType}")
         } catch (_: JacksonException) {
             return sendToDeadLetters(record, "Событие не читается")
@@ -133,6 +134,13 @@ class OrderEventsListener(
         rabbit.publish(Rabbit.COURIER, Rabbit.TASK_KEY, taskId.toString(), task)
     }
 
+    /** Дефект: в магазине адрес до 300 символов, а здесь поле рассчитали на 100. */
+    private fun shortened(event: OrderEvent): OrderEvent {
+        if (event.order.address.length <= FAULTY_LIMIT || !lab.isFaultOn(RealtimeFaults.ADDRESS_TRUNCATED)) return event
+        if (event.eventType == "order.shipped") recordAfterCommit(EvidenceType.ADDRESS_TRUNCATED)
+        return event.copy(order = event.order.copy(address = event.order.address.take(FAULTY_LIMIT)))
+    }
+
     private fun statusFor(eventType: String): DeliveryStatus? = when (eventType) {
         "order.created" -> DeliveryStatus.AWAITING_PAYMENT
         "order.paid", "order.assembling" -> DeliveryStatus.PREPARING
@@ -154,6 +162,10 @@ class OrderEventsListener(
         TransactionSynchronizationManager.registerSynchronization(object : TransactionSynchronization {
             override fun afterCommit() = lab.recordEvidence(type)
         })
+    }
+
+    private companion object {
+        const val FAULTY_LIMIT = 100
     }
 }
 

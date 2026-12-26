@@ -20,6 +20,8 @@ export function StandPage() {
             <tr><th scope="row">GraphQL</th><td><code>{links?.shop}/graphql</code>, <ToolLink to="shop" path="/graphiql">редактор GraphiQL</ToolLink></td></tr>
             <tr><th scope="row">SOAP</th><td><code>{links?.shop}/ws</code>, <ToolLink to="shop" path="/ws/billing.wsdl">WSDL</ToolLink>, нужен токен сотрудника</td></tr>
             <tr><th scope="row">gRPC</th><td><code>{links?.grpc}</code> без TLS, рефлексия включена, нужен токен сотрудника</td></tr>
+            <tr><th scope="row">SSE</th><td><code>{links?.shop}/api/v1/orders/3/events</code>, нужен токен владельца заказа</td></tr>
+            <tr><th scope="row">WebSocket</th><td><code>{links?.shop.replace('http', 'ws')}/chat</code>, токен — в первом сообщении</td></tr>
             <tr><th scope="row">Доставка</th><td><code>{links?.delivery}/api/v1</code>, <ToolLink to="delivery" path="/swagger-ui.html">Swagger</ToolLink>, авторизация не нужна</td></tr>
             <tr><th scope="row">Kafka</th><td><code>{links?.kafka}</code>, <ToolLink to="kafkaConsole">веб-консоль</ToolLink></td></tr>
             <tr><th scope="row">RabbitMQ</th><td><code>{links?.rabbit}</code>, <ToolLink to="rabbitConsole">веб-консоль</ToolLink>, логин и пароль <code>qa</code></td></tr>

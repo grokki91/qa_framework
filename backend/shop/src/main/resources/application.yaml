@@ -78,6 +78,7 @@ shop:
     interval: 200ms
   stream-interval: 200ms
   chat-auth-timeout: 5s
+  internal-port: 8099
   warehouse:
     expire-interval: 300ms
     watch-interval: 200ms

@@ -41,6 +41,7 @@ class Api(private val baseUrl: String, private val token: String? = null) {
         val payload = when (body) {
             null -> HttpRequest.BodyPublishers.noBody()
             is String -> HttpRequest.BodyPublishers.ofString(body)
+            is ByteArray -> HttpRequest.BodyPublishers.ofByteArray(body)
             else -> HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))
         }
         val request = HttpRequest.newBuilder(URI("$baseUrl$path")).method(method, payload).header("Content-Type", contentType)

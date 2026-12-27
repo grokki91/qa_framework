@@ -9,6 +9,8 @@ data class ShopProperties(
     val lab: Lab,
     /** Сколько ждать токен от нового участника чата. */
     val chatAuthTimeout: Duration,
+    /** Порт служебной страницы, которая видна только изнутри контейнера. */
+    val internalPort: Int,
 ) {
 
     data class Jwt(val secret: String, val accessTtl: Duration, val refreshTtl: Duration)

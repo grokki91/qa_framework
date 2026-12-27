@@ -4,6 +4,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import qa.lab.core.AppFaults
 import qa.lab.core.EvidenceType
 import qa.lab.core.FlagName
 import qa.lab.core.ShopFaults
@@ -76,6 +77,27 @@ class ShopContractTest : ShopTestBase() {
         assertThat(total("%")).isEqualTo(1) // «Скидка 100% серьёзности»
         assertThat(total("_")).isZero()
         assertThat(total("' OR 1=1 --")).isZero()
+    }
+
+    @Test
+    fun `приложение узнаёт о своих дефектах, но не об остальных и не по названию`() {
+        assertThat(api.get("/api/v1/app/config").ok().body.size()).isZero()
+        lab.setActiveFaults(setOf(AppFaults.DOUBLE_TAP, ShopFaults.STOCK_RACE))
+        val config = api.get("/api/v1/app/config").ok()
+        assertThat(config.body.values().map { it.stringValue() }).containsExactly("be8921ee")
+        assertThat(config.text).doesNotContain("tap")
+    }
+
+    @Test
+    fun `двойная отправка заказа из приложения оставляет след`() {
+        lab.setActiveFaults(setOf(AppFaults.DOUBLE_TAP))
+        val me = api.newCustomer()
+        assertThat(me.placeOrder().code).isEqualTo("CART_EMPTY")
+        assertThat(lab.drainEvidence()).isEmpty()
+        me.addToCart(3).ok()
+        me.placeOrder().ok(201)
+        assertThat(me.placeOrder().code).isEqualTo("CART_EMPTY")
+        assertThat(lab.drainEvidence()).containsExactly(EvidenceType.APP_DOUBLE_TAP)
     }
 
     @Test

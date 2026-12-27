@@ -18,6 +18,7 @@ import org.springframework.test.context.DynamicPropertySource
 import org.springframework.web.server.ResponseStatusException
 import org.testcontainers.containers.GenericContainer
 import org.testcontainers.postgresql.PostgreSQLContainer
+import qa.lab.core.AppFaults
 import qa.lab.core.EvidenceType
 import qa.lab.core.FlagName
 import qa.lab.core.LabBus
@@ -64,8 +65,9 @@ class TrainerTest {
     @Test
     fun `в каждом разделе есть задания всех типов, и ни одно не выдаёт решение заранее`() {
         assertThat(catalog.challenges.groupingBy { it.section }.eachCount())
-            .isEqualTo(mapOf(Section.REST to 10, Section.MESSAGING to 8, Section.PROTOCOLS to 8, Section.REALTIME to 7))
-        for (section in Section.entries) {
+            .isEqualTo(mapOf(Section.REST to 10, Section.MESSAGING to 8, Section.PROTOCOLS to 8, Section.REALTIME to 7, Section.MOBILE to 6))
+        // В приложении прятать флаг негде: у раздела Android таких заданий нет
+        for (section in Section.entries - Section.MOBILE) {
             assertThat(catalog.challenges.filter { it.section == section }.map { it.check.type }).contains(*CheckType.entries.toTypedArray())
         }
         catalog.challenges.forEach {
@@ -150,15 +152,16 @@ class TrainerTest {
     @Test
     fun `прогон проверяет все дефекты и раскрывает только пойманные`() {
         val started = runs.start(null)
+        val standFaults = catalog.faults.count { it.section != Section.MOBILE }
         val sensitive = setOf(ShopFaults.FOREIGN_ORDER, ShopFaults.PRICE_BOUNDARY)
         drive(started.id) { active -> if (active.any { it in sensitive }) 1 else 0 }
 
         val view = runs.view(started.id)
-        assertThat(started.steps).isEqualTo(catalog.faults.size + 2)
+        assertThat(started.steps).isEqualTo(standFaults + 2)
         assertThat(view.status).isEqualTo(TestRunStatus.COMPLETED)
         assertThat(view.killed).isEqualTo(2)
         assertThat(view.variants.mapNotNull { it.fault?.id }).containsExactlyInAnyOrderElementsOf(sensitive)
-        assertThat(runner.report(started.id)).contains("Поймано дефектов: 2 из ${catalog.faults.size}", "Выжили")
+        assertThat(runner.report(started.id)).contains("Поймано дефектов: 2 из $standFaults", "Выжили")
         assertThat(lab.current().mode).isEqualTo(LabMode.CLEAN)
     }
 
@@ -191,6 +194,7 @@ class TrainerTest {
         assertThat(runs.start(null, Section.MESSAGING).steps).isEqualTo(MessagingFaults.ALL.size + 2)
         assertThat(runs.start(null, Section.PROTOCOLS).steps).isEqualTo(ProtocolFaults.ALL.size + 2)
         assertThat(runs.start(null, Section.REALTIME).steps).isEqualTo(RealtimeFaults.ALL.size + 2)
+        assertThat(runs.start(null, Section.MOBILE).steps).isEqualTo(AppFaults.ALL.size + 2)
         repeat(5) {
             hunts.start(5, Section.MESSAGING)
             assertThat(MessagingFaults.ALL).containsAll(bus.activeFaults())

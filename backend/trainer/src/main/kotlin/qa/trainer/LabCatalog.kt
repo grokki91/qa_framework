@@ -3,6 +3,7 @@ package qa.trainer
 import org.springframework.core.io.Resource
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver
 import org.springframework.stereotype.Component
+import qa.lab.core.AppFaults
 import qa.lab.core.EvidenceType
 import qa.lab.core.FlagName
 import qa.lab.core.MessagingFaults
@@ -16,7 +17,7 @@ import tools.jackson.module.kotlin.readValue
 data class Requirement(val id: String, val text: String)
 
 /** Раздел тренажёра. По нему делятся задания, охота и прогоны автотестов. */
-enum class Section { REST, MESSAGING, PROTOCOLS, REALTIME }
+enum class Section { REST, MESSAGING, PROTOCOLS, REALTIME, MOBILE }
 
 data class RequirementArea(val section: Section, val area: String, val items: List<Requirement>)
 
@@ -73,7 +74,7 @@ class LabCatalog {
     private val requirementIds = requirements.flatMap { it.items }.map { it.id }.toSet()
 
     init {
-        val inCode = ShopFaults.ALL + MessagingFaults.ALL + ProtocolFaults.ALL + RealtimeFaults.ALL
+        val inCode = ShopFaults.ALL + MessagingFaults.ALL + ProtocolFaults.ALL + RealtimeFaults.ALL + AppFaults.ALL
         val described = faultsById.keys
         require(described == inCode) {
             "faults.yaml не совпадает с кодом: лишние ${described - inCode}, нет ${inCode - described}"
@@ -83,8 +84,12 @@ class LabCatalog {
         challenges.forEach(::validate)
     }
 
-    /** Дефекты раздела или все, если раздел не указан. */
-    fun faultIds(section: Section?): List<String> = faults.filter { section == null || it.section == section }.map { it.id }
+    /**
+     * Дефекты раздела или всего стенда, если раздел не указан. Дефекты приложения во «всё» не входят:
+     * без эмулятора их не найти, а тесты стенда их не увидят.
+     */
+    fun faultIds(section: Section?): List<String> =
+        faults.filter { if (section == null) it.section != Section.MOBILE else it.section == section }.map { it.id }
 
     fun fault(id: String): Fault = faultsById.getValue(id)
     fun hasFault(id: String): Boolean = id in faultsById

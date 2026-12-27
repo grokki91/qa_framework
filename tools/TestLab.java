@@ -13,7 +13,7 @@ import java.util.List;
  * Проверяет ваши автотесты: запускает их на исправной версии магазина и на версиях с дефектами.
  *
  * <pre>
- * java tools/TestLab.java [--challenge id | --section раздел] [--trainer url] [--verbose] -- команда запуска тестов
+ * java tools/TestLab.java [--challenge id | --section раздел | --exam] [--trainer url] [--verbose] -- команда запуска тестов
  * </pre>
  *
  * Тесты считаются упавшими, если команда завершилась с ненулевым кодом.
@@ -27,7 +27,9 @@ public class TestLab {
 
             Параметры:
               --challenge id   проверить решение одного задания
-              --section имя    проверить один раздел: rest, messaging, protocols, realtime или mobile
+              --section имя    проверить один раздел: rest, messaging, protocols, realtime,
+                               resilience или mobile
+              --exam           вторая часть экзамена, который начат в тренажёре
               --trainer url    адрес тренажёра, по умолчанию http://localhost:3000
               --verbose        показывать вывод тестов для каждого варианта
 
@@ -60,6 +62,7 @@ public class TestLab {
             switch (args[i]) {
                 case "--challenge" -> query = "?challenge=" + encode(value(args, ++i));
                 case "--section" -> query = "?section=" + encode(value(args, ++i).toUpperCase());
+                case "--exam" -> query = "?exam=true";
                 case "--trainer" -> trainer = value(args, ++i);
                 case "--verbose" -> verbose = true;
                 case "--" -> {

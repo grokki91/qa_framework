@@ -9,15 +9,17 @@ import qa.lab.core.FlagName
 import qa.lab.core.MessagingFaults
 import qa.lab.core.ProtocolFaults
 import qa.lab.core.RealtimeFaults
+import qa.lab.core.ResilienceFaults
 import qa.lab.core.ShopFaults
 import tools.jackson.dataformat.yaml.YAMLMapper
 import tools.jackson.module.kotlin.kotlinModule
 import tools.jackson.module.kotlin.readValue
+import java.security.SecureRandom
 
 data class Requirement(val id: String, val text: String)
 
 /** Раздел тренажёра. По нему делятся задания, охота и прогоны автотестов. */
-enum class Section { REST, MESSAGING, PROTOCOLS, REALTIME, MOBILE }
+enum class Section { REST, MESSAGING, PROTOCOLS, REALTIME, MOBILE, RESILIENCE }
 
 data class RequirementArea(val section: Section, val area: String, val items: List<Requirement>)
 
@@ -74,7 +76,7 @@ class LabCatalog {
     private val requirementIds = requirements.flatMap { it.items }.map { it.id }.toSet()
 
     init {
-        val inCode = ShopFaults.ALL + MessagingFaults.ALL + ProtocolFaults.ALL + RealtimeFaults.ALL + AppFaults.ALL
+        val inCode = ShopFaults.ALL + MessagingFaults.ALL + ProtocolFaults.ALL + RealtimeFaults.ALL + AppFaults.ALL + ResilienceFaults.ALL
         val described = faultsById.keys
         require(described == inCode) {
             "faults.yaml не совпадает с кодом: лишние ${described - inCode}, нет ${inCode - described}"
@@ -90,6 +92,10 @@ class LabCatalog {
      */
     fun faultIds(section: Section?): List<String> =
         faults.filter { if (section == null) it.section != Section.MOBILE else it.section == section }.map { it.id }
+
+    /** По [perSection] случайных дефектов из каждого раздела, кроме Android. */
+    fun randomFaultIds(perSection: Int): List<String> =
+        (Section.entries - Section.MOBILE).flatMap { faultIds(it).shuffled(SecureRandom()).take(perSection) }
 
     fun fault(id: String): Fault = faultsById.getValue(id)
     fun hasFault(id: String): Boolean = id in faultsById

@@ -3,6 +3,7 @@ package qa.delivery
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.clients.producer.ProducerRecord
 import org.springframework.http.HttpStatus
+import org.springframework.http.ResponseEntity
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.kafka.annotation.KafkaListener
 import org.springframework.kafka.core.KafkaTemplate
@@ -23,6 +24,7 @@ import qa.lab.core.MessageHeaders
 import qa.lab.core.MessagingFaults
 import qa.lab.core.Rabbit
 import qa.lab.core.RealtimeFaults
+import qa.lab.core.ResilienceFaults
 import qa.lab.core.Topics
 import qa.lab.core.WorldGuard
 import qa.lab.core.oneOrNull
@@ -178,10 +180,14 @@ data class DeliveryResponse(
 @RestController
 @RequestMapping("/api/v1/deliveries")
 @Tag(name = "Доставки")
-class DeliveryController(private val deliveries: DeliveryRepository) {
+class DeliveryController(private val deliveries: DeliveryRepository, private val lab: LabBus) {
 
     @GetMapping("/{orderId}")
-    fun get(@PathVariable orderId: Long): DeliveryResponse =
-        deliveries.find(orderId)?.let(::DeliveryResponse)
-            ?: throw ResponseStatusException(HttpStatus.NOT_FOUND, "Доставки по заказу $orderId нет")
+    fun get(@PathVariable orderId: Long): ResponseEntity<DeliveryResponse> {
+        val delivery = deliveries.find(orderId)
+        if (delivery != null) return ResponseEntity.ok(DeliveryResponse(delivery))
+        // Дефект: «не найдено» выглядит как успех с пустым телом
+        if (lab.isFaultOn(ResilienceFaults.MISSING_DELIVERY)) return ResponseEntity.ok().build()
+        throw ResponseStatusException(HttpStatus.NOT_FOUND, "Доставки по заказу $orderId нет")
+    }
 }

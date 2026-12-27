@@ -26,6 +26,10 @@ spring:
     port: ${RABBIT_PORT:5672}
     username: ${RABBIT_USER:qa}
     password: ${RABBIT_PASSWORD:qa}
+    # Оборванную связь нужно заметить быстро, а не через минуты по умолчанию
+    requested-heartbeat: 10s
+    connection-timeout: 5s
+    channel-rpc-timeout: 5s
   mvc:
     problemdetails:
       enabled: true
@@ -39,6 +43,10 @@ management:
     web:
       exposure:
         include: health
+  health:
+    rabbit:
+      # Обрыв связи с RabbitMQ — учебная ситуация: сервис обязан её пережить, а не считаться упавшим
+      enabled: false
 
 springdoc:
   swagger-ui:

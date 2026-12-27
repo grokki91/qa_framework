@@ -1,5 +1,7 @@
 package qa.delivery
 
+import org.slf4j.LoggerFactory
+import org.springframework.amqp.AmqpException
 import org.springframework.amqp.core.Message
 import org.springframework.amqp.core.MessageBuilder
 import org.springframework.amqp.core.MessageProperties
@@ -7,10 +9,13 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate
 import org.springframework.stereotype.Component
 import qa.lab.core.LabBus
 import qa.lab.core.MessageHeaders
+import qa.lab.core.ResilienceFaults
 import tools.jackson.databind.ObjectMapper
 
 @Component
 class RabbitSender(private val rabbit: RabbitTemplate, private val mapper: ObjectMapper, private val lab: LabBus) {
+
+    private val log = LoggerFactory.getLogger(javaClass)
 
     fun publish(exchange: String, routingKey: String, messageId: String, body: Any) {
         val message = MessageBuilder.withBody(mapper.writeValueAsBytes(body))
@@ -18,7 +23,13 @@ class RabbitSender(private val rabbit: RabbitTemplate, private val mapper: Objec
             .setMessageId(messageId)
             .build()
         lab.worldStartedAt()?.let { message.messageProperties.setHeader(MessageHeaders.WORLD, it) }
-        rabbit.send(exchange, routingKey, message)
+        try {
+            rabbit.send(exchange, routingKey, message)
+        } catch (e: AmqpException) {
+            // Дефект: ошибка проглочена, событие считается обработанным, и отправку никто не повторит
+            if (!lab.isFaultOn(ResilienceFaults.TASK_LOST)) throw e
+            log.warn("RabbitMQ недоступен, сообщение {} пропущено", messageId)
+        }
     }
 
     /** Кладёт сообщение в очередь недоставленных вместе с причиной. */

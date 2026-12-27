@@ -21,6 +21,7 @@ services:
       REDIS_HOST: redis
       SHOP_URL: http://shop:8080
       DELIVERY_URL: http://delivery:8082
+      TOXIPROXY_URL: http://toxiproxy:8474
       # Порты нужны тренажёру, чтобы показывать правильные ссылки
       SHOP_PORT: ${SHOP_PORT:-8080}
       DELIVERY_PORT: ${DELIVERY_PORT:-8082}
@@ -30,6 +31,7 @@ services:
       RABBIT_PORT: ${RABBIT_PORT:-5672}
       RABBIT_CONSOLE_PORT: ${RABBIT_CONSOLE_PORT:-15672}
       GRPC_PORT: ${GRPC_PORT:-9090}
+      TOXIPROXY_PORT: ${TOXIPROXY_PORT:-8474}
     depends_on:
       postgres:
         condition: service_healthy
@@ -55,13 +57,17 @@ services:
       PORT: 8080
       SHOP_DB_URL: jdbc:postgresql://postgres:5432/shop
       REDIS_HOST: redis
-      KAFKA_BOOTSTRAP: kafka:19092
+      # Через Toxiproxy: эти связи можно оборвать или замедлить
+      KAFKA_BOOTSTRAP: toxiproxy:19093
+      DELIVERY_URL: http://toxiproxy:8082
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_healthy
       kafka:
+        condition: service_healthy
+      toxiproxy:
         condition: service_healthy
     healthcheck: *java-health
 
@@ -76,7 +82,7 @@ services:
       SHOP_DB_URL: jdbc:postgresql://postgres:5432/shop
       REDIS_HOST: redis
       KAFKA_BOOTSTRAP: kafka:19092
-      RABBIT_HOST: rabbitmq
+      RABBIT_HOST: toxiproxy
     depends_on:
       # Магазин создаёт топики, которые читает доставка
       shop:
@@ -94,11 +100,11 @@ services:
       KAFKA_PROCESS_ROLES: broker,controller
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
-      # Внутри сети Docker брокер отвечает как kafka:19092, снаружи — как 127.0.0.1.
+      # Внутри сети Docker брокер отвечает как kafka:19092, магазину — через Toxiproxy, снаружи — как 127.0.0.1.
       # Не localhost: на части систем это сначала IPv6 ::1, где порт закрыт, и клиенты на librdkafka рвут соединение
-      KAFKA_LISTENERS: INTERNAL://:19092,EXTERNAL://:9092,CONTROLLER://:9093
-      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:19092,EXTERNAL://127.0.0.1:${KAFKA_PORT:-9092}
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_LISTENERS: INTERNAL://:19092,PROXIED://:19093,EXTERNAL://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:19092,PROXIED://toxiproxy:19093,EXTERNAL://127.0.0.1:${KAFKA_PORT:-9092}
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,PROXIED:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
       KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
@@ -111,6 +117,32 @@ services:
       interval: 2s
       timeout: 3s
       retries: 40
+
+  # Стоит между сервисами и умеет портить связь. Управляется по HTTP, сброс стенда всё чинит
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:2.12.0
+    command: ["-host=0.0.0.0", "-config=/config.json"]
+    ports:
+      - "127.0.0.1:${TOXIPROXY_PORT:-8474}:8474"
+    volumes:
+      - ./infra/toxiproxy.json:/config.json:ro
+    healthcheck:
+      test: ["CMD", "/toxiproxy-cli", "list"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  # Генератор нагрузки. Вместе со стендом не запускается: docker compose run --rm k6 run catalog.js
+  k6:
+    image: grafana/k6:2.4.0
+    profiles: [tools]
+    working_dir: /load
+    environment:
+      SHOP_URL: http://shop:8080
+      # Не отправлять статистику использования наружу
+      K6_NO_USAGE_REPORT: "true"
+    volumes:
+      - ./load:/load:ro
 
   kafka-console:
     image: redpandadata/console:v3.3.2

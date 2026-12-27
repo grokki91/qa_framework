@@ -53,6 +53,8 @@ jobs:
           pytest e2e
       - name: Пройти коллекцию Postman
         run: npx -y newman@6 run postman/qa-polygon.postman_collection.json
+      - name: Запустить стартовый сценарий k6
+        run: docker compose run --rm k6 run catalog.js
       - name: Запустить стартовые автотесты
         run: ./gradlew test
         working-directory: autotests

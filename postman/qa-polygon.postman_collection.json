@@ -22,6 +22,10 @@
       "value": "http://localhost:15672/api"
     },
     {
+      "key": "toxiproxyUrl",
+      "value": "http://localhost:8474"
+    },
+    {
       "key": "password",
       "value": "Password1"
     },
@@ -2083,6 +2087,249 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Статус 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Хаос",
+      "item": [
+        {
+          "name": "Связи между сервисами",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{toxiproxyUrl}}/proxies",
+              "host": [
+                "{{toxiproxyUrl}}"
+              ],
+              "path": [
+                "proxies"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Три связи', () => pm.expect(pm.response.json()).to.have.keys('delivery', 'kafka', 'rabbitmq'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Отследить заказ",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/orders/{{orderId}}/tracking",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders",
+                "{{orderId}}",
+                "tracking"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Оборвать связь с доставкой",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{toxiproxyUrl}}/proxies/delivery",
+              "host": [
+                "{{toxiproxyUrl}}"
+              ],
+              "path": [
+                "proxies",
+                "delivery"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"enabled\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Связь выключена', () => pm.expect(pm.response.json().enabled).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Отследить заказ без доставки",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/orders/{{orderId}}/tracking",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "orders",
+                "{{orderId}}",
+                "tracking"
+              ]
+            },
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{accessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('RES-1: заказ виден и без доставки', () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().deliveryAvailable).to.eql(false);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Замедлить доставку на 5 секунд",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{toxiproxyUrl}}/proxies/delivery/toxics",
+              "host": [
+                "{{toxiproxyUrl}}"
+              ],
+              "path": [
+                "proxies",
+                "delivery",
+                "toxics"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"latency\",\n  \"attributes\": {\n    \"latency\": 5000\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Задержка добавлена', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Починить все связи",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{toxiproxyUrl}}/reset",
+              "host": [
+                "{{toxiproxyUrl}}"
+              ],
+              "path": [
+                "reset"
+              ]
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Статус 204', () => pm.response.to.have.status(204));"
                 ]
               }
             }

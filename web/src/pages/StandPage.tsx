@@ -27,6 +27,7 @@ export function StandPage() {
             <tr><th scope="row">Kafka</th><td><code>{links?.kafka}</code>, <ToolLink to="kafkaConsole">веб-консоль</ToolLink></td></tr>
             <tr><th scope="row">RabbitMQ</th><td><code>{links?.rabbit}</code>, <ToolLink to="rabbitConsole">веб-консоль</ToolLink>, логин и пароль <code>qa</code></td></tr>
             <tr><th scope="row">PostgreSQL</th><td><code>{links?.postgres}</code>, база <code>shop</code>, логин и пароль <code>shop</code>. Таблицы доставки — в схеме <code>delivery</code></td></tr>
+            <tr><th scope="row">Toxiproxy</th><td><code>{links?.toxiproxy}</code>, управляет связями между сервисами</td></tr>
             <tr><th scope="row">Postman</th><td>файл <code>postman/qa-polygon.postman_collection.json</code></td></tr>
           </tbody>
         </table>
@@ -46,6 +47,17 @@ export function StandPage() {
           </tbody>
         </table>
         <p className="muted">Недоставленное лежит в топиках с окончанием <code>.dlt</code> и очередях с окончанием <code>.dlq</code>.</p>
+      </section>
+
+      <section>
+        <h2>Обрывы связи</h2>
+        <p>Три связи идут через Toxiproxy: <code>delivery</code> (магазин → доставка), <code>kafka</code> (магазин → Kafka) и <code>rabbitmq</code> (доставка → RabbitMQ). Каждую можно оборвать или замедлить. Ваши инструменты подключаются напрямую, их это не касается.</p>
+        <p>Оборвать:</p>
+        <Command>{`curl -X POST ${links?.toxiproxy}/proxies/delivery -d '{"enabled": false}'`}</Command>
+        <p>Замедлить на 5 секунд:</p>
+        <Command>{`curl -X POST ${links?.toxiproxy}/proxies/delivery/toxics -d '{"type": "latency", "attributes": {"latency": 5000}}'`}</Command>
+        <p>Починить всё сразу. То же делает сброс данных:</p>
+        <Command>{`curl -X POST ${links?.toxiproxy}/reset`}</Command>
       </section>
 
       <section>
@@ -78,7 +90,7 @@ export function StandPage() {
 
       <section>
         <h2>Данные</h2>
-        <p>Сброс удалит созданных пользователей, заказы, доставки и все сообщения в брокерах и вернёт начальные данные. Включённые дефекты и прогресс не изменятся.</p>
+        <p>Сброс удалит созданных пользователей, заказы, доставки и все сообщения в брокерах, починит связи и вернёт начальные данные. Включённые дефекты и прогресс не изменятся.</p>
         <button
           type="button" className="button" disabled={action.busy}
           onClick={() => action.run(async () => { setDone(false); await api.resetData(); setDone(true) })}

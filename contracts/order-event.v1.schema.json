@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Событие топика shop.orders, версия 1",
+  "description": "Новые поля добавлять можно. Удалить или переименовать поле, сменить его тип или формат можно только вместе с schemaVersion.",
+  "type": "object",
+  "required": ["eventId", "eventType", "schemaVersion", "occurredAt", "sequence", "order"],
+  "properties": {
+    "eventId": { "type": "string", "pattern": "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$" },
+    "eventType": {
+      "enum": ["order.created", "order.paid", "order.assembling", "order.shipped", "order.delivered", "order.cancelled"]
+    },
+    "schemaVersion": { "const": 1 },
+    "occurredAt": {
+      "description": "Время в UTC по ISO 8601",
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?Z$"
+    },
+    "sequence": { "type": "integer", "minimum": 1 },
+    "order": {
+      "type": "object",
+      "required": ["id", "status", "total", "address", "customerEmail", "customerPhone"],
+      "properties": {
+        "id": { "type": "integer" },
+        "status": { "enum": ["NEW", "PAID", "ASSEMBLING", "SHIPPED", "DELIVERED", "CANCELLED"] },
+        "total": { "type": "number" },
+        "address": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "customerEmail": { "type": "string" },
+        "customerPhone": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

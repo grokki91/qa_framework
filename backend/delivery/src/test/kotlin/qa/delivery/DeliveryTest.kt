@@ -8,6 +8,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
+import org.springframework.amqp.AmqpConnectException
 import org.springframework.amqp.core.Message
 import org.springframework.amqp.rabbit.core.RabbitTemplate
 import org.springframework.beans.factory.annotation.Autowired
@@ -24,14 +25,17 @@ import org.testcontainers.containers.GenericContainer
 import org.testcontainers.kafka.KafkaContainer
 import org.testcontainers.postgresql.PostgreSQLContainer
 import org.testcontainers.rabbitmq.RabbitMQContainer
+import org.springframework.web.server.ResponseStatusException
 import qa.lab.core.EvidenceType
 import qa.lab.core.LabBus
 import qa.lab.core.MessagingFaults
 import qa.lab.core.Rabbit
 import qa.lab.core.RealtimeFaults
+import qa.lab.core.ResilienceFaults
 import qa.lab.core.Topics
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.Duration
+import java.net.ConnectException
 import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.TimeUnit
@@ -88,6 +92,9 @@ class DeliveryTest {
     @Autowired lateinit var kafka: KafkaTemplate<String, String>
     @Autowired lateinit var rabbit: RabbitTemplate
     @Autowired lateinit var shop: FakeShop
+    @Autowired lateinit var controller: DeliveryController
+
+    @Volatile private var rabbitIsDown = false
 
     private val json = jacksonObjectMapper()
 
@@ -95,6 +102,8 @@ class DeliveryTest {
     fun cleanWorld() = newWorld()
 
     private fun newWorld(faults: Set<String> = emptySet()) {
+        rabbitIsDown = false
+        rabbit.setBeforePublishPostProcessors({ if (rabbitIsDown) throw AmqpConnectException(ConnectException("Нет связи")) else it })
         lab.setActiveFaults(emptySet())
         lab.startNewWorld()
         reset.reset()
@@ -147,11 +156,23 @@ class DeliveryTest {
             assertThat(json.readTree(receive(Rabbit.TASKS_QUEUE).body)["address"].stringValue()).isEqualTo(LONG_ADDRESS)
             assertThat(deliveries.find(ORDER)!!.address).isEqualTo(LONG_ADDRESS)
         },
+        ResilienceFaults.TASK_LOST to {
+            rabbitIsDown = true
+            order("order.shipped", 4)
+            Thread.sleep(700)
+            rabbitIsDown = false
+            assertThat(json.readTree(receive(Rabbit.TASKS_QUEUE).body)["orderId"].longValue()).isEqualTo(ORDER)
+            awaitThat { assertThat(texts()).contains("Заказ 77 передан курьеру") }
+        },
+        ResilienceFaults.MISSING_DELIVERY to {
+            assertThat(controller.get(3).body!!.status).isEqualTo(DeliveryStatus.IN_TRANSIT)
+            assertThatThrownBy { controller.get(999_999) }.isInstanceOf(ResponseStatusException::class.java).hasMessageContaining("404")
+        },
     )
 
     @Test
     fun `у каждого дефекта доставки есть эталонная проверка`() {
-        assertThat(probes.keys).isEqualTo(MessagingFaults.DELIVERY + RealtimeFaults.DELIVERY)
+        assertThat(probes.keys).isEqualTo(MessagingFaults.DELIVERY + RealtimeFaults.DELIVERY + ResilienceFaults.DELIVERY)
     }
 
     @TestFactory

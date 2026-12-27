@@ -19,6 +19,9 @@ enum class LabMode {
     CHALLENGE,
     HUNT,
     TEST_RUN,
+
+    /** Первая часть экзамена. Вторая — это прогон автотестов. */
+    EXAM,
 }
 
 data class LabState(val mode: LabMode, val ref: String?, val faultIds: Set<String>, val flagName: String?)
@@ -86,6 +89,17 @@ class LabControl(private val jdbc: JdbcClient, private val bus: LabBus, private 
             .param("id", hunt).update()
         jdbc.sql("UPDATE test_runs SET status = 'ABORTED', finished_at = now() WHERE status = 'RUNNING' AND id <> :id")
             .param("id", run).update()
+
+        val exam = ref?.toLongOrNull().takeIf { mode == LabMode.EXAM } ?: -1
+        // Между частями экзамена стенд исправен, а вторую часть ведёт прогон, начатый для этого экзамена
+        jdbc.sql(
+            """
+            UPDATE exams SET status = 'ABANDONED', finished_at = now()
+             WHERE (status = 'HUNTING' AND id <> :exam)
+                OR (status = 'TESTING' AND :mode <> 'CLEAN'
+                    AND NOT EXISTS (SELECT 1 FROM test_runs r WHERE r.id = :run AND r.exam_id = exams.id))
+            """
+        ).param("exam", exam).param("mode", mode.name).param("run", run).update()
     }
 }
 

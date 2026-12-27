@@ -19,6 +19,7 @@ export const sections: { id: Section; title: string }[] = [
   { id: 'MESSAGING', title: 'Kafka и RabbitMQ' },
   { id: 'PROTOCOLS', title: 'SOAP, gRPC и GraphQL' },
   { id: 'REALTIME', title: 'WebSocket, SSE и сквозные сценарии' },
+  { id: 'RESILIENCE', title: 'Нагрузка, хаос и контракты' },
   { id: 'MOBILE', title: 'Android' },
 ]
 

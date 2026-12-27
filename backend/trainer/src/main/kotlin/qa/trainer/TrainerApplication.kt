@@ -19,7 +19,7 @@ class TrainerApplication
 data class TrainerProperties(val labToken: String, val services: Services, val links: Links) {
 
     /** Адреса внутри сети Docker. */
-    data class Services(val shop: String, val delivery: String)
+    data class Services(val shop: String, val delivery: String, val toxiproxy: String)
 
     /** Адреса, по которым стенд доступен пользователю. */
     data class Links(
@@ -31,6 +31,7 @@ data class TrainerProperties(val labToken: String, val services: Services, val l
         val rabbit: String,
         val grpc: String,
         val postgres: String,
+        val toxiproxy: String,
     )
 }
 

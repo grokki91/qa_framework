@@ -13,6 +13,12 @@ spring:
     bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
     consumer:
       auto-offset-reset: earliest
+    producer:
+      # Если Kafka недоступна, отправка быстро завершается ошибкой, а событие остаётся в outbox до следующей попытки
+      properties:
+        max.block.ms: 3000
+        request.timeout.ms: 3000
+        delivery.timeout.ms: 5000
     listener:
       # Топики создаёт сам сервис, порядок запуска контейнеров не важен
       missing-topics-fatal: false
@@ -79,6 +85,9 @@ shop:
   stream-interval: 200ms
   chat-auth-timeout: 5s
   internal-port: 8099
+  delivery:
+    url: ${DELIVERY_URL:http://localhost:8082}
+    timeout: 1s
   warehouse:
     expire-interval: 300ms
     watch-interval: 200ms

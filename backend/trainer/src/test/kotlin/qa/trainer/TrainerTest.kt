@@ -13,6 +13,7 @@ import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
+import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.web.server.ResponseStatusException
@@ -25,6 +26,7 @@ import qa.lab.core.LabBus
 import qa.lab.core.MessagingFaults
 import qa.lab.core.ProtocolFaults
 import qa.lab.core.RealtimeFaults
+import qa.lab.core.ResilienceFaults
 import qa.lab.core.ShopFaults
 import java.net.InetSocketAddress
 import java.time.Duration
@@ -54,18 +56,21 @@ class TrainerTest {
     @Autowired lateinit var runs: TestRunService
     @Autowired lateinit var runner: RunnerController
     @Autowired lateinit var stand: StandController
+    @Autowired lateinit var exams: ExamService
+    @Autowired lateinit var jdbc: JdbcClient
 
     @BeforeEach
     fun reset() {
         lab.activate(LabMode.CLEAN)
         challenges.resetProgress()
         resets.set(0)
+        repairs.set(0)
     }
 
     @Test
     fun `в каждом разделе есть задания всех типов, и ни одно не выдаёт решение заранее`() {
         assertThat(catalog.challenges.groupingBy { it.section }.eachCount())
-            .isEqualTo(mapOf(Section.REST to 10, Section.MESSAGING to 8, Section.PROTOCOLS to 8, Section.REALTIME to 7, Section.MOBILE to 6))
+            .isEqualTo(mapOf(Section.REST to 10, Section.MESSAGING to 8, Section.PROTOCOLS to 8, Section.REALTIME to 7, Section.MOBILE to 6, Section.RESILIENCE to 8))
         // В приложении прятать флаг негде: у раздела Android таких заданий нет
         for (section in Section.entries - Section.MOBILE) {
             assertThat(catalog.challenges.filter { it.section == section }.map { it.check.type }).contains(*CheckType.entries.toTypedArray())
@@ -194,6 +199,7 @@ class TrainerTest {
         assertThat(runs.start(null, Section.MESSAGING).steps).isEqualTo(MessagingFaults.ALL.size + 2)
         assertThat(runs.start(null, Section.PROTOCOLS).steps).isEqualTo(ProtocolFaults.ALL.size + 2)
         assertThat(runs.start(null, Section.REALTIME).steps).isEqualTo(RealtimeFaults.ALL.size + 2)
+        assertThat(runs.start(null, Section.RESILIENCE).steps).isEqualTo(ResilienceFaults.ALL.size + 2)
         assertThat(runs.start(null, Section.MOBILE).steps).isEqualTo(AppFaults.ALL.size + 2)
         repeat(5) {
             hunts.start(5, Section.MESSAGING)
@@ -250,18 +256,117 @@ class TrainerTest {
         assertThat(hunts.recent()).noneMatch { it.status == HuntStatus.ACTIVE }
     }
 
+    @Test
+    fun `сброс чинит связи, а нарушенные связи видны в состоянии стенда`() {
+        stand.resetData()
+        assertThat(repairs.get()).isEqualTo(1)
+        assertThat(stand.state().brokenLinks).containsExactly("delivery", "rabbitmq")
+    }
+
+    @Test
+    fun `экзамен считает обе части и до конца не раскрывает ответы`() {
+        val exam = exams.start()
+        val hidden = bus.activeFaults().map(catalog::fault)
+        assertThat(hidden.map { it.section }).containsExactlyInAnyOrderElementsOf(Section.entries - Section.MOBILE)
+        assertThat(exam.result).isNull()
+        assertThat(stand.state().faultIds).isNull()
+        assertThatThrownBy { runs.startExam() }.isInstanceOf(ResponseStatusException::class.java)
+
+        val (missed, found) = hidden.partition { it.section == Section.REST }
+        val innocent = catalog.requirements.flatMap { it.items }.map { it.id } - hidden.map { it.requirement }.toSet()
+        found.forEach { exams.report(exam.id, it.requirement) }
+        innocent.take(2).forEach { exams.report(exam.id, it) }
+        assertThat(exams.withdraw(exam.id, innocent[1]).reports).hasSize(5)
+
+        assertThat(exams.finishHunt(exam.id).status).isEqualTo(ExamStatus.TESTING)
+        assertThat(bus.activeFaults()).isEmpty()
+        assertThatThrownBy { exams.report(exam.id, innocent[1]) }.isInstanceOf(ResponseStatusException::class.java)
+
+        // Тесты, упавшие на исправной версии, экзамен не заканчивают
+        drive(runs.startExam().id) { 1 }
+        assertThat(exams.recent().first().status).isEqualTo(ExamStatus.TESTING)
+
+        val run = runs.startExam()
+        assertThat(run.steps).isEqualTo(12)
+        drive(run.id) { active -> if (active.any { catalog.fault(it).section == Section.REST }) 0 else active.size }
+
+        val finished = exams.recent().first()
+        assertThat(finished.status).isEqualTo(ExamStatus.FINISHED)
+        val result = checkNotNull(finished.result)
+        assertThat(result.huntScore).describedAs("4 найдено, 1 мимо").isEqualTo(35)
+        assertThat(result.testScore).describedAs("8 из 10 поймано").isEqualTo(40)
+        assertThat(result.passed).isTrue()
+        assertThat(result.faults.filterNot { it.found }.map { it.fault }).isEqualTo(missed)
+        assertThat(result.falseReports).containsExactly(innocent[0])
+    }
+
+    @Test
+    fun `другое занятие прерывает экзамен в любой части`() {
+        exams.start()
+        lab.activate(LabMode.CLEAN)
+        assertThat(exams.recent().first().status).isEqualTo(ExamStatus.ABANDONED)
+
+        exams.finishHunt(exams.start().id)
+        runs.start(null)
+        assertThat(exams.recent().first().status).isEqualTo(ExamStatus.ABANDONED)
+
+        exams.start()
+        exams.start()
+        assertThat(exams.recent().take(2).map { it.status }).containsExactly(ExamStatus.HUNTING, ExamStatus.ABANDONED)
+    }
+
+    @Test
+    fun `по истечении времени экзамен заканчивается, но начатый прогон доходит до конца`() {
+        val first = exams.start()
+        expire(first.id)
+        // Завершить может и сам ExamClock по расписанию
+        await().atMost(Duration.ofSeconds(5)).untilAsserted {
+            assertThat(exams.recent().first().status).isEqualTo(ExamStatus.FINISHED)
+            assertThat(bus.activeFaults()).isEmpty()
+        }
+        assertThat(exams.recent().first().result!!.score).isZero()
+
+        val second = exams.start()
+        exams.finishHunt(second.id)
+        val run = runs.startExam()
+        expire(second.id)
+        exams.finishExpired()
+        assertThat(exams.recent().first().status).isEqualTo(ExamStatus.TESTING)
+        drive(run.id) { it.size }
+        assertThat(exams.recent().first().result!!.testScore).isEqualTo(50)
+    }
+
+    private fun expire(examId: Long) {
+        jdbc.sql("UPDATE exams SET expires_at = now() - interval '1 second' WHERE id = :id").param("id", examId).update()
+    }
+
     private fun drive(runId: Long, exitCode: (Set<String>) -> Int) {
         while (runner.next(runId) != "DONE") runs.recordResult(runId, exitCode(bus.activeFaults()))
     }
 
     companion object {
         private val resets = AtomicInteger()
+        private val repairs = AtomicInteger()
 
         @Volatile
         private var standIsDown = false
 
         /** Вместо магазина и доставки — заглушка, которая считает сбросы данных. */
         private val services: HttpServer = HttpServer.create(InetSocketAddress("localhost", 0), 0).apply {
+            createContext("/reset") {
+                repairs.incrementAndGet()
+                it.sendResponseHeaders(204, -1)
+                it.close()
+            }
+            createContext("/proxies") {
+                val body = """{"kafka": {"name": "kafka", "enabled": true, "toxics": []},
+                    "rabbitmq": {"name": "rabbitmq", "enabled": true, "toxics": [{"type": "latency"}]},
+                    "delivery": {"name": "delivery", "enabled": false, "listen": "x", "toxics": []}}""".toByteArray()
+                it.responseHeaders.add("Content-Type", "application/json")
+                it.sendResponseHeaders(200, body.size.toLong())
+                it.responseBody.write(body)
+                it.close()
+            }
             createContext("/internal/lab/reset") {
                 resets.incrementAndGet()
                 it.sendResponseHeaders(if (standIsDown) 503 else 204, -1)
@@ -274,6 +379,7 @@ class TrainerTest {
         @DynamicPropertySource
         fun serviceUrls(registry: DynamicPropertyRegistry) {
             registry.add("trainer.services.shop") { "http://localhost:${services.address.port}" }
+            registry.add("trainer.services.toxiproxy") { "http://localhost:${services.address.port}" }
             registry.add("trainer.services.delivery") { "http://localhost:${services.address.port}" }
         }
     }

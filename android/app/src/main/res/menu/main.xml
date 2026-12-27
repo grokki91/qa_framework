@@ -1,0 +1,6 @@
+<menu xmlns:android="http://schemas.android.com/apk/res/android" xmlns:app="http://schemas.android.com/apk/res-auto">
+    <item android:id="@+id/menu_cart" android:title="@string/cart" app:showAsAction="always" />
+    <item android:id="@+id/menu_orders" android:title="@string/orders" app:showAsAction="never" />
+    <item android:id="@+id/menu_login" android:title="@string/login" app:showAsAction="never" />
+    <item android:id="@+id/menu_logout" android:title="@string/logout" app:showAsAction="never" />
+</menu>

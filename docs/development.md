@@ -44,12 +44,20 @@ val rounding = if (lab.isFaultOn(ShopFaults.DISCOUNT_TRUNCATED)) RoundingMode.DO
 - Сообщение чата сохраняется в базе и только потом рассылается. Вход в комнату и рассылка выполняются по очереди, поэтому сообщение приходит ровно один раз.
 - Открытые соединения закрывает `StandReset`: новое занятие начинается без старых подписчиков.
 
+## Android
+
+- Дефекты живут в коде приложения, список — в `Faults.kt`. Он должен совпадать с `AppFaults` в `lab-core`, за этим следит `AppTest`.
+- Приложение спрашивает у магазина `GET /api/v1/app/config` перед каждой загрузкой экрана. В ответе не названия, а отпечатки. Последний ответ запоминается, поэтому дефекты действуют и без связи.
+- `app/src/test` — эталонные проверки на JVM через Robolectric, эмулятор не нужен: `cd android && ./gradlew testDebugUnitTest`.
+- `app/src/androidTest` — стартовые тесты для пользователя. Решения лежат в `e2e/android` и подключаются параметром `-Pspoilers`.
+- `pytest e2e/test_mobile.py` решает задания раздела на подключённом эмуляторе. Без эмулятора тесты пропускаются.
+
 ## Добавить дефект
 
 1. Требование, которое он нарушает, должно быть в `trainer/src/main/resources/lab/requirements.yaml`. Один дефект — одно требование.
-2. Идентификатор — в `ShopFaults`, `MessagingFaults`, `ProtocolFaults` или `RealtimeFaults`, описание — в `lab/faults.yaml`. Если списки разойдутся, тренажёр не запустится.
+2. Идентификатор — в `ShopFaults`, `MessagingFaults`, `ProtocolFaults`, `RealtimeFaults` или `AppFaults`, описание — в `lab/faults.yaml`. Если списки разойдутся, тренажёр не запустится.
 3. Ветка с дефектом — в коде сервиса.
-4. Эталонная проверка — в `FaultMatrixTest` (REST), `MessagingTest` (события и поставки), `ProtocolsTest` (GraphQL, SOAP, gRPC), `RealtimeTest` (SSE, чат, сквозные сценарии) или `DeliveryTest`. Тест убедится, что дефект ловится своей проверкой и не ломает чужие.
+4. Эталонная проверка — в `FaultMatrixTest` (REST), `MessagingTest` (события и поставки), `ProtocolsTest` (GraphQL, SOAP, gRPC), `RealtimeTest` (SSE, чат, сквозные сценарии) `DeliveryTest` или `AppTest` (приложение). Тест убедится, что дефект ловится своей проверкой и не ломает чужие.
 
 ## Добавить задание
 
@@ -62,7 +70,7 @@ val rounding = if (lab.isFaultOn(ShopFaults.DISCOUNT_TRUNCATED)) RoundingMode.DO
 | `ANSWER` | решающий вводит ответ |
 | `AUTOTEST` | автотест зелёный на исправной версии и красный на сломанной |
 
-Затем добавьте решение в `e2e/test_rest.py`, `e2e/test_messaging.py`, `e2e/test_protocols.py` или `e2e/test_realtime.py`. Без него `test_every_challenge_is_covered` не пройдёт.
+Затем добавьте решение в `e2e/test_rest.py`, `e2e/test_messaging.py`, `e2e/test_protocols.py`, `e2e/test_realtime.py` или `e2e/test_mobile.py`. Без него `test_every_challenge_is_covered` не пройдёт.
 
 ## Тесты
 
@@ -90,7 +98,7 @@ cd web && npm install && npm run dev
 
 | Запрос | Ответ |
 |---|---|
-| `POST /api/runner/start` | `<id прогона> <число шагов>`. Параметр `challenge=<id>` проверяет одно задание, `section=REST`, `section=MESSAGING`, `section=PROTOCOLS` или `section=REALTIME` — один раздел |
+| `POST /api/runner/start` | `<id прогона> <число шагов>`. Параметр `challenge=<id>` проверяет одно задание, `section=REST`, `section=MESSAGING`, `section=PROTOCOLS`, `section=REALTIME` или `section=MOBILE` — один раздел |
 | `POST /api/runner/<id>/next` | `STEP\|номер\|всего\|название` или `DONE` |
 | `POST /api/runner/<id>/result?exitCode=<код>` | результат текущего шага |
 | `GET /api/runner/<id>/report` | итог текстом |

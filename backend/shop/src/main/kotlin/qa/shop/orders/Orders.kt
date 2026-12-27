@@ -109,6 +109,9 @@ class OrderRepository(private val jdbc: JdbcClient) {
         return PageResponse.of(content, page, size, total)
     }
 
+    fun placedRecently(userId: UUID): Boolean =
+        jdbc.sql("SELECT count(*) FROM orders WHERE user_id = :id AND created_at > now() - interval '5 seconds'").param("id", userId).one<Long>() > 0
+
     fun setStatus(id: Long, status: OrderStatus) {
         jdbc.sql("UPDATE orders SET status = :status WHERE id = :id").param("status", status.name).param("id", id).update()
     }

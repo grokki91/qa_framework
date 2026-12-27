@@ -67,6 +67,6 @@ def wait_solved(challenge_id):
     pytest.fail(f"Тренажёр не засчитал {challenge_id}")
 
 
-def run_lab(*arguments):
+def run_lab(*arguments, timeout=120):
     command = ["java", str(ROOT / "tools/TestLab.java"), "--trainer", WEB, *arguments]
-    return subprocess.run(command, cwd=ROOT / "e2e", capture_output=True, text=True, timeout=120)
+    return subprocess.run(command, cwd=ROOT / "e2e", capture_output=True, text=True, timeout=timeout)

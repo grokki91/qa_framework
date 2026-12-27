@@ -3,6 +3,7 @@ package qa.shop.orders
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import qa.lab.core.AppFaults
 import qa.lab.core.EvidenceType
 import qa.lab.core.LabBus
 import qa.lab.core.MessagingFaults
@@ -58,7 +59,13 @@ class OrderService(
         }
 
         val items = carts.items(user.id)
-        if (items.isEmpty()) throw conflict("CART_EMPTY", "Корзина пуста")
+        if (items.isEmpty()) {
+            // Приложение отправило заказ дважды: первый оформлен, а покупателю покажут отказ на второй
+            if (lab.isFaultOn(AppFaults.DOUBLE_TAP) && idempotencyKey == null && orders.placedRecently(user.id)) {
+                lab.recordEvidence(EvidenceType.APP_DOUBLE_TAP)
+            }
+            throw conflict("CART_EMPTY", "Корзина пуста")
+        }
         val coupon = carts.coupon(user.id)
         if (coupon != null && pricing.isExpired(coupon)) throw unprocessable("COUPON_EXPIRED", "Срок действия купона истёк")
         val totals = pricing.calculate(items, coupon)

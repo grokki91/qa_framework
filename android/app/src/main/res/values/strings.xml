@@ -1,0 +1,27 @@
+<resources>
+    <string name="app_name">QA-полигон</string>
+    <string name="login">Вход</string>
+    <string name="logout">Выйти</string>
+    <string name="cart">Корзина</string>
+    <string name="orders">Мои заказы</string>
+    <string name="email">Email</string>
+    <string name="password">Пароль</string>
+    <string name="sign_in">Войти</string>
+    <string name="retry">Повторить</string>
+    <string name="offline">Нет связи с магазином</string>
+    <string name="offline_cached">Нет связи. Показан сохранённый каталог</string>
+    <string name="add_to_cart">В корзину</string>
+    <string name="added">Добавлено в корзину</string>
+    <string name="address">Адрес</string>
+    <string name="comment">Комментарий</string>
+    <string name="place_order">Оформить заказ</string>
+    <string name="cart_empty">Корзина пуста</string>
+    <string name="orders_empty">Заказов пока нет</string>
+    <string name="total">Итого: %1$s</string>
+    <string name="order_title">Заказ № %1$d</string>
+    <string name="order_row">№ %1$d, %2$s</string>
+    <string name="order_status">Статус: %1$s</string>
+    <string name="cart_row">%1$s × %2$d</string>
+    <string name="session_expired">Войдите, чтобы продолжить</string>
+    <string name="wrong_link">Ссылка не ведёт на товар</string>
+</resources>

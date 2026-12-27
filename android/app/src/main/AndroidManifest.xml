@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Стенд работает без TLS, поэтому открытый HTTP разрешён -->
+    <application
+        android:name=".PolygonApp"
+        android:allowBackup="false"
+        android:icon="@drawable/ic_launcher"
+        android:label="@string/app_name"
+        android:theme="@style/Theme.Polygon"
+        android:usesCleartextTraffic="true">
+
+        <activity android:name=".CatalogActivity" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- singleTop: ссылка на другой товар приходит в уже открытый экран, в onNewIntent -->
+        <activity android:name=".ProductActivity" android:exported="true" android:launchMode="singleTop" android:parentActivityName=".CatalogActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="qapolygon" android:host="product" />
+            </intent-filter>
+        </activity>
+
+        <activity android:name=".LoginActivity" android:label="@string/login" android:parentActivityName=".CatalogActivity" />
+        <activity android:name=".CartActivity" android:label="@string/cart" android:parentActivityName=".CatalogActivity" />
+        <activity android:name=".OrdersActivity" android:label="@string/orders" android:parentActivityName=".CatalogActivity" />
+        <activity android:name=".OrderActivity" android:parentActivityName=".OrdersActivity" />
+    </application>
+</manifest>

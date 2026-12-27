@@ -52,7 +52,20 @@ val rounding = if (lab.isFaultOn(ShopFaults.DISCOUNT_TRUNCATED)) RoundingMode.DO
 - Файлы в `contracts` пишутся руками. Код обязан им соответствовать, за этим следят `ResilienceTest` и `e2e`.
 - Доставки заказов 1–3 есть сразу после сброса (`DeliveryData`), на них опирается Pact-контракт.
 
+## Безопасность
+
+Дефекты настоящие, но стенд не должен вредить компьютеру, на котором запущен:
+
+- Файлы, которые открываются через `../` и XXE, существуют только в памяти (`SiteFiles`). До диска контейнера эти дефекты не достают.
+- С включённой инъекцией запрос идёт в транзакции «только чтение» с лимитом 5 секунд, а точка с запятой запрещена: прочитать чужое можно, испортить данные — нет.
+- Цель для SSRF — `InternalSettings`: маленький сервер на `127.0.0.1:8099` внутри контейнера магазина.
+- Токены выпускает и проверяет только `AccessTokens`. Им пользуются все протоколы, поэтому дефект JWT виден и в GraphQL, и в чате.
+- Пароль стажёра выбирается при каждом сбросе. Подобранный пароль и токен без подписи магазин замечает сам и сообщает тренажёру.
+- Новые секреты добавляйте в `FlagName`: они появляются только во время своего задания.
+
 ## Экзамен
+
+В каждой части участвуют пять случайных разделов из всех, кроме Android (`LabCatalog.randomFaultIds`): так баллы не зависят от числа разделов.
 
 Первая часть — режим `EXAM`, вторая — обычный прогон автотестов с `exam_id`. Между частями стенд исправен. Любой другой режим прерывает экзамен, это решает `LabControl.closeOthers`. По истечении времени экзамен завершает `ExamClock`, но начатый прогон доходит до конца.
 
@@ -67,9 +80,9 @@ val rounding = if (lab.isFaultOn(ShopFaults.DISCOUNT_TRUNCATED)) RoundingMode.DO
 ## Добавить дефект
 
 1. Требование, которое он нарушает, должно быть в `trainer/src/main/resources/lab/requirements.yaml`. Один дефект — одно требование.
-2. Идентификатор — в `ShopFaults`, `MessagingFaults`, `ProtocolFaults`, `RealtimeFaults`, `ResilienceFaults` или `AppFaults`, описание — в `lab/faults.yaml`. Если списки разойдутся, тренажёр не запустится.
+2. Идентификатор — в `ShopFaults`, `MessagingFaults`, `ProtocolFaults`, `RealtimeFaults`, `ResilienceFaults`, `SecurityFaults` или `AppFaults`, описание — в `lab/faults.yaml`. Если списки разойдутся, тренажёр не запустится.
 3. Ветка с дефектом — в коде сервиса.
-4. Эталонная проверка — в `FaultMatrixTest` (REST), `MessagingTest` (события и поставки), `ProtocolsTest` (GraphQL, SOAP, gRPC), `RealtimeTest` (SSE, чат, сквозные сценарии), `ResilienceTest` (нагрузка, отказы, контракты), `DeliveryTest` или `AppTest` (приложение). Тест убедится, что дефект ловится своей проверкой и не ломает чужие.
+4. Эталонная проверка — в `FaultMatrixTest` (REST), `MessagingTest` (события и поставки), `ProtocolsTest` (GraphQL, SOAP, gRPC), `RealtimeTest` (SSE, чат, сквозные сценарии), `ResilienceTest` (нагрузка, отказы, контракты), `SecurityTest` (безопасность), `DeliveryTest` или `AppTest` (приложение). Тест убедится, что дефект ловится своей проверкой и не ломает чужие.
 
 ## Добавить задание
 
@@ -82,7 +95,7 @@ val rounding = if (lab.isFaultOn(ShopFaults.DISCOUNT_TRUNCATED)) RoundingMode.DO
 | `ANSWER` | решающий вводит ответ |
 | `AUTOTEST` | автотест зелёный на исправной версии и красный на сломанной |
 
-Затем добавьте решение в `e2e/test_rest.py`, `e2e/test_messaging.py`, `e2e/test_protocols.py`, `e2e/test_realtime.py`, `e2e/test_resilience.py` или `e2e/test_mobile.py`. Без него `test_every_challenge_is_covered` не пройдёт.
+Затем добавьте решение в `e2e/test_rest.py`, `e2e/test_messaging.py`, `e2e/test_protocols.py`, `e2e/test_realtime.py`, `e2e/test_resilience.py`, `e2e/test_security.py` или `e2e/test_mobile.py`. Без него `test_every_challenge_is_covered` не пройдёт.
 
 ## Тесты
 
@@ -110,7 +123,7 @@ cd web && npm install && npm run dev
 
 | Запрос | Ответ |
 |---|---|
-| `POST /api/runner/start` | `<id прогона> <число шагов>`. Параметр `challenge=<id>` проверяет одно задание, `section=REST`, `section=MESSAGING`, `section=PROTOCOLS`, `section=REALTIME`, `section=RESILIENCE` или `section=MOBILE` — один раздел, `exam=true` — вторая часть экзамена |
+| `POST /api/runner/start` | `<id прогона> <число шагов>`. Параметр `challenge=<id>` проверяет одно задание, `section=REST`, `section=MESSAGING`, `section=PROTOCOLS`, `section=REALTIME`, `section=RESILIENCE`, `section=SECURITY` или `section=MOBILE` — один раздел, `exam=true` — вторая часть экзамена |
 | `POST /api/runner/<id>/next` | `STEP\|номер\|всего\|название` или `DONE` |
 | `POST /api/runner/<id>/result?exitCode=<код>` | результат текущего шага |
 | `GET /api/runner/<id>/report` | итог текстом |

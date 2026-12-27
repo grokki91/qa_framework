@@ -84,13 +84,13 @@ class TestRunService(
         return start(faultIds, challengeId, examId = null)
     }
 
-    /** Вторая часть экзамена: по нескольку дефектов из каждого раздела. */
+    /** Вторая часть экзамена: по два дефекта из пяти случайных разделов. */
     @Transactional
     fun startExam(): Started {
         val exam = exams.active() ?: throw conflict("Экзамен не идёт. Начните его на странице «Экзамен»")
         if (exam.status == ExamStatus.HUNTING) throw conflict("Сначала завершите первую часть экзамена, охоту")
         if (exam.isExpired()) throw conflict("Время экзамена вышло")
-        return start(catalog.randomFaultIds(ExamService.TESTS_PER_SECTION).shuffled(SecureRandom()), challengeId = null, exam.id)
+        return start(catalog.randomFaultIds(ExamService.SECTIONS, ExamService.TESTS_PER_SECTION).shuffled(SecureRandom()), challengeId = null, exam.id)
     }
 
     private fun start(faultIds: List<String>, challengeId: String?, examId: Long?): Started {

@@ -15,7 +15,7 @@ export function AutotestsPage() {
         <Command>java ../tools/TestLab.java -- ./gradlew test</Command>
         <p>Подойдёт любой инструмент, который при упавшем тесте завершается с ненулевым кодом: pytest, Playwright, Newman, k6.</p>
         <Command>java ../tools/TestLab.java -- pytest</Command>
-        <p>Чтобы проверить только один раздел, добавьте <code>--section rest</code>, <code>--section messaging</code>, <code>--section protocols</code>, <code>--section realtime</code>, <code>--section resilience</code> или <code>--section mobile</code>. Дефекты приложения проверяются только отдельно, из папки <code>android</code>:</p>
+        <p>Чтобы проверить только один раздел, добавьте <code>--section rest</code>, <code>--section messaging</code>, <code>--section protocols</code>, <code>--section realtime</code>, <code>--section resilience</code>, <code>--section security</code> или <code>--section mobile</code>. Дефекты приложения проверяются только отдельно, из папки <code>android</code>:</p>
         <Command>java ../tools/TestLab.java --section mobile -- ./gradlew connectedDebugAndroidTest</Command>
         <p className="muted">Нужна Java 17 или новее. Пока идёт прогон, стендом управляет тренажёр, а данные сбрасываются перед каждым вариантом.</p>
       </section>

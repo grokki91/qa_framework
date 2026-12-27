@@ -455,3 +455,87 @@
   requirement: CTR-3
   title: В ответе статус, которого нет в OpenAPI
   explanation: "Вместо `IN_TRANSIT` приходит `ON_THE_WAY`. Клиенты, созданные по OpenAPI, не могут разобрать такой ответ."
+- section: SECURITY
+  id: security.jwt-unsigned
+  area: "Безопасность: вход и токены"
+  requirement: SEC-1
+  title: Токен без подписи принимается
+  explanation: "В заголовке токена написано `alg: none`, и сервер верит: подпись не проверяется. Любой может написать себе токен администратора."
+- section: SECURITY
+  id: security.jwt-weak-key
+  area: "Безопасность: вход и токены"
+  requirement: SEC-2
+  title: Токены подписаны словом из словаря
+  explanation: "Подпись проверяется честно, но ключ подбирается за секунды без единого запроса к серверу. С ключом можно выпустить токен для кого угодно."
+- section: SECURITY
+  id: security.login-bruteforce
+  area: "Безопасность: вход и токены"
+  requirement: SEC-3
+  title: Пароль можно подбирать без ограничений
+  explanation: "Неудачные входы никто не считает. Короткий или предсказуемый пароль находится простым перебором."
+- section: SECURITY
+  id: security.password-keeps-sessions
+  area: "Безопасность: вход и токены"
+  requirement: SEC-4
+  title: Смена пароля не завершает старые сессии
+  explanation: "Прежние refresh-токены продолжают работать. Владелец сменил пароль после взлома, а злоумышленник остался внутри."
+- section: SECURITY
+  id: security.sql-injection
+  area: "Безопасность: чужие данные на входе"
+  requirement: SEC-5
+  title: Категория попадает в текст SQL
+  explanation: "Значение `category` вклеивается в запрос. Через `UNION` можно прочитать любую таблицу, в том числе ту, которой нет в API."
+- section: SECURITY
+  id: security.xxe
+  area: "Безопасность: чужие данные на входе"
+  requirement: SEC-6
+  title: XML читает файлы сервера
+  explanation: "Список покупок может объявить внешнюю сущность, и содержимое файла вернётся в `title`."
+- section: SECURITY
+  id: security.stored-xss
+  area: "Безопасность: чужие данные на входе"
+  requirement: SEC-7
+  title: Отзыв выполняется как код на странице
+  explanation: "Текст отзыва попадает в HTML без экранирования. Скрипт из отзыва выполнится у каждого, кто откроет товар. В JSON всё выглядит правильно."
+- section: SECURITY
+  id: security.upload-type-trusted
+  area: "Безопасность: чужие данные на входе"
+  requirement: SEC-8
+  title: Аватаром может стать HTML-страница
+  explanation: "Сервер верит заголовку `Content-Type` от клиента и с ним же отдаёт файл. На адресе магазина открывается чужая страница со скриптом."
+- section: SECURITY
+  id: security.path-traversal
+  area: "Безопасность: доступ к данным"
+  requirement: SEC-9
+  title: Имя документа выводит за пределы папки
+  explanation: "Имя подставляется в путь вместе с `../`. Открывается любой файл из папки сайта, включая закрытые."
+- section: SECURITY
+  id: security.predictable-link
+  area: "Безопасность: доступ к данным"
+  requirement: SEC-10
+  title: Ссылка на заказ вычисляется по его номеру
+  explanation: "«Токен» — это `order:<номер>` в Base64. Ссылку на чужой заказ можно составить самому, владелец её даже не создавал."
+- section: SECURITY
+  id: security.admin-list-open
+  area: "Безопасность: доступ к данным"
+  requirement: SEC-11
+  title: Список клиентов открыт любому покупателю
+  explanation: "Метод проверяет вход, но не роль. Соседняя сводка при этом закрыта, и проверка одного метода ничего не показывает."
+- section: SECURITY
+  id: security.author-exposed
+  area: "Безопасность: доступ к данным"
+  requirement: SEC-12
+  title: Отзывы раскрывают email и телефон автора
+  explanation: "В ответ уходит вся строка из базы. На странице лишние поля не видны, а в JSON их читает кто угодно, даже без входа."
+- section: SECURITY
+  id: security.ssrf
+  area: "Безопасность: ссылки и браузер"
+  requirement: SEC-13
+  title: Сервер ходит по ссылкам во внутреннюю сеть
+  explanation: "Адрес не проверяется. Через магазин открываются страницы, которые доступны только ему самому, например служебные настройки."
+- section: SECURITY
+  id: security.cors-any-origin
+  area: "Безопасность: ссылки и браузер"
+  requirement: SEC-14
+  title: Ответы API может читать любой сайт
+  explanation: "Сервер повторяет в `Access-Control-Allow-Origin` то, что прислал браузер. Проверка на своём сайте этого не покажет: нужен чужой `Origin`."

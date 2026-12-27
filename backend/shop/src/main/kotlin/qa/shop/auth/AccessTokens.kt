@@ -103,4 +103,4 @@ class AccessTokens(properties: ShopProperties, private val lab: LabBus, private 
 }
 
 /** Вход по токену без подписи. Возможен только при включённом дефекте. */
-fun Authentication.isUnsigned(): Boolean = "none".equals((credentials as? Jwt)?.headers?.get("alg") as? String, ignoreCase = true)
+fun Authentication.isUnsigned(): Boolean = "none".equals((details as? Jwt)?.headers?.get("alg") as? String, ignoreCase = true)

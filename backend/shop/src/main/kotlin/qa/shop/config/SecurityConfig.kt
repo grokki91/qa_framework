@@ -77,6 +77,7 @@ class SecurityConfig(private val lab: LabBus) {
     private fun currentUserConverter(users: UserRepository) = Converter<Jwt, AbstractAuthenticationToken> { jwt ->
         val id = runCatching { UUID.fromString(jwt.subject) }.getOrNull()
         val user = id?.let(users::findById) ?: throw InvalidBearerTokenException("Unknown user")
-        UsernamePasswordAuthenticationToken(user, jwt, listOf(SimpleGrantedAuthority("ROLE_${user.role}")))
+        // Токен лежит в details: credentials Spring стирает сразу после входа
+        UsernamePasswordAuthenticationToken(user, null, listOf(SimpleGrantedAuthority("ROLE_${user.role}"))).apply { details = jwt }
     }
 }

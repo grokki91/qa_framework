@@ -11,11 +11,6 @@ import org.springframework.dao.DuplicateKeyException
 import org.springframework.http.HttpStatus
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.security.crypto.password.PasswordEncoder
-import org.springframework.security.oauth2.jose.jws.MacAlgorithm
-import org.springframework.security.oauth2.jwt.JwsHeader
-import org.springframework.security.oauth2.jwt.JwtClaimsSet
-import org.springframework.security.oauth2.jwt.JwtEncoder
-import org.springframework.security.oauth2.jwt.JwtEncoderParameters
 import org.springframework.stereotype.Repository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -26,22 +21,29 @@ import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import qa.lab.core.EvidenceType
 import qa.lab.core.LabBus
+import qa.lab.core.SecurityFaults
 import qa.lab.core.ShopFaults
+import qa.lab.core.one
 import qa.lab.core.oneOrNull
+import qa.shop.common.ApiException
 import qa.shop.common.conflict
 import qa.shop.common.notFound
 import qa.shop.common.sha256
 import qa.shop.common.unauthorized
+import qa.shop.common.unprocessable
 import qa.shop.config.ShopProperties
 import qa.shop.config.recordAfterCommit
+import qa.shop.lab.DataSeeder
 import qa.shop.users.User
 import qa.shop.users.UserRepository
 import qa.shop.users.UserResponse
 import java.security.SecureRandom
 import java.time.Duration
-import java.time.Instant
 import java.util.Base64
 import java.util.UUID
+
+const val PASSWORD_RULE = "^(?=.*[A-Za-zА-Яа-яЁё])(?=.*[0-9]).{8,64}$"
+const val PASSWORD_MESSAGE = "Пароль — от 8 до 64 символов, минимум одна буква и одна цифра"
 
 data class RegisterRequest(
     @field:NotBlank(message = "Укажите email")
@@ -50,10 +52,7 @@ data class RegisterRequest(
     val email: String?,
 
     @field:NotNull(message = "Укажите пароль")
-    @field:Pattern(
-        regexp = "^(?=.*[A-Za-zА-Яа-яЁё])(?=.*[0-9]).{8,64}$",
-        message = "Пароль — от 8 до 64 символов, минимум одна буква и одна цифра",
-    )
+    @field:Pattern(regexp = PASSWORD_RULE, message = PASSWORD_MESSAGE)
     val password: String?,
 
     @field:NotBlank(message = "Укажите имя")
@@ -100,6 +99,40 @@ class RefreshTokenRepository(private val jdbc: JdbcClient) {
         jdbc.sql("UPDATE refresh_tokens SET status = :status WHERE token_hash = :hash AND status = 'ACTIVE'")
             .param("status", status.name).param("hash", sha256(token)).update()
     }
+
+    fun deleteAll(userId: UUID) {
+        jdbc.sql("DELETE FROM refresh_tokens WHERE user_id = :id").param("id", userId).update()
+    }
+}
+
+/** Считает неудачные входы подряд. Незнакомые email считаются так же: по блокировке нельзя узнать, есть ли такой клиент. */
+@Repository
+class LoginAttempts(private val jdbc: JdbcClient) {
+
+    /**
+     * Записывает попытку заранее, а не после проверки пароля: строка остаётся заблокированной до конца транзакции,
+     * и параллельный перебор не проскочит мимо счётчика.
+     *
+     * @return false, если вход для этого email закрыт
+     */
+    fun register(email: String): Boolean =
+        jdbc.sql(
+            """
+            INSERT INTO login_attempts AS a (email, failures) VALUES (lower(:email), 1)
+            ON CONFLICT (email) DO UPDATE
+               SET failures = CASE WHEN a.last_at < now() - interval '1 minute' THEN 1 ELSE a.failures + 1 END,
+                   last_at = CASE WHEN a.failures >= :max AND a.last_at >= now() - interval '1 minute' THEN a.last_at ELSE now() END
+            RETURNING failures
+            """
+        ).param("email", email).param("max", MAX_FAILURES).one<Int>() <= MAX_FAILURES
+
+    fun clear(email: String) {
+        jdbc.sql("DELETE FROM login_attempts WHERE email = lower(:email)").param("email", email).update()
+    }
+
+    private companion object {
+        const val MAX_FAILURES = 5
+    }
 }
 
 @Service
@@ -107,7 +140,8 @@ class AuthService(
     private val users: UserRepository,
     private val refreshTokens: RefreshTokenRepository,
     private val passwords: PasswordEncoder,
-    private val jwtEncoder: JwtEncoder,
+    private val attempts: LoginAttempts,
+    private val accessTokens: AccessTokens,
     private val lab: LabBus,
     private val properties: ShopProperties,
 ) {
@@ -133,8 +167,15 @@ class AuthService(
         return checkNotNull(users.findById(id))
     }
 
-    @Transactional
+    /** Отказ не откатывает транзакцию: иначе вместе с ней пропал бы счётчик попыток. */
+    @Transactional(noRollbackFor = [ApiException::class])
     fun login(request: LoginRequest): TokenResponse {
+        // Дефект: пароль можно подбирать сколько угодно
+        val limited = !lab.isFaultOn(SecurityFaults.LOGIN_BRUTEFORCE)
+        if (limited && !attempts.register(request.email!!)) {
+            throw ApiException(HttpStatus.TOO_MANY_REQUESTS, "TOO_MANY_ATTEMPTS", "Слишком много неверных паролей. Попробуйте через минуту")
+        }
+
         val user = users.findByEmail(request.email!!)
         val passwordMatches = passwords.matches(request.password!!, user?.passwordHash ?: decoyHash)
 
@@ -144,7 +185,17 @@ class AuthService(
         if (user == null || !passwordMatches) {
             throw unauthorized("INVALID_CREDENTIALS", "Неверный email или пароль")
         }
+        if (limited) attempts.clear(request.email)
+        else if (user.id == DataSeeder.TRAINEE) lab.recordAfterCommit(EvidenceType.PASSWORD_GUESSED)
         return issueTokens(user.id)
+    }
+
+    /** Смена пароля завершает все сессии: украденный refresh-токен больше не поможет. */
+    @Transactional
+    fun changePassword(user: User, current: String, new: String) {
+        if (!passwords.matches(current, user.passwordHash)) throw unprocessable("WRONG_PASSWORD", "Текущий пароль указан неверно")
+        users.updatePassword(user.id, checkNotNull(passwords.encode(new)))
+        if (!lab.isFaultOn(SecurityFaults.PASSWORD_KEEPS_SESSIONS)) refreshTokens.deleteAll(user.id)
     }
 
     @Transactional
@@ -166,14 +217,8 @@ class AuthService(
     fun logout(token: String) = refreshTokens.close(token, SessionStatus.LOGGED_OUT)
 
     private fun issueTokens(userId: UUID): TokenResponse {
-        val now = Instant.now()
         val ttl = properties.jwt.accessTtl
-        val claims = JwtClaimsSet.builder()
-            .issuer("qa-polygon").subject(userId.toString()).id(UUID.randomUUID().toString())
-            .issuedAt(now).expiresAt(now.plus(ttl))
-            .build()
-        val header = JwsHeader.with(MacAlgorithm.HS256).build()
-        val accessToken = jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).tokenValue
+        val accessToken = accessTokens.issue(userId, ttl)
 
         val refreshToken = ByteArray(32).also(random::nextBytes)
             .let(Base64.getUrlEncoder().withoutPadding()::encodeToString)

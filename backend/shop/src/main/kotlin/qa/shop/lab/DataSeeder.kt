@@ -12,6 +12,7 @@ import qa.lab.core.WorldGuard
 import qa.lab.core.one
 import qa.shop.users.Role
 import qa.shop.users.UserRepository
+import java.security.SecureRandom
 import java.sql.SQLException
 import java.util.UUID
 
@@ -26,7 +27,7 @@ class DataSeeder(
     private val lab: LabBus,
     private val guard: WorldGuard,
     private val transactions: TransactionTemplate,
-    passwords: PasswordEncoder,
+    private val passwords: PasswordEncoder,
 ) {
     private val passwordHash = checkNotNull(passwords.encode(PASSWORD))
 
@@ -61,7 +62,8 @@ class DataSeeder(
             """
             TRUNCATE users, refresh_tokens, products, coupons, carts, cart_items, orders, order_items, idempotency_keys,
                      outbox, supplies, reviews, refunds, reservations,
-                     order_history, chat_messages
+                     order_history, chat_messages,
+                     login_attempts, avatars, shared_orders, partner_keys
             RESTART IDENTITY
             """
         ).update()
@@ -73,6 +75,9 @@ class DataSeeder(
         users.insert(ANNA, "anna@qa.local", passwordHash, "Анна Соседова", phone = "+79000000002")
         users.insert(SUPPORT, "support@qa.local", passwordHash, "Софья Поддержка", Role.SUPPORT)
         users.insert(ADMIN, "admin@qa.local", passwordHash, "Артём Админ", Role.ADMIN)
+        // Временный пароль нового сотрудника: слово и две случайные цифры
+        val temporary = "Welcome%02d".format(SecureRandom().nextInt(100))
+        users.insert(TRAINEE, "trainee@qa.local", checkNotNull(passwords.encode(temporary)), "Степан Стажёр", Role.SUPPORT)
 
         PRODUCTS.forEach {
             jdbc.sql(
@@ -96,7 +101,10 @@ class DataSeeder(
             """
         ).update()
 
-        val flag = lab.flag(FlagName.FOREIGN_ORDER) ?: lab.flag(FlagName.GRAPH_WALK)
+        jdbc.sql("INSERT INTO partner_keys (partner, api_key) VALUES ('Склад «Север»', 'pk_test_1111'), ('Банк «Копейка»', :key)")
+            .param("key", lab.flag(FlagName.PARTNER_KEY) ?: "pk_test_2222").update()
+
+        val flag = lab.flag(FlagName.FOREIGN_ORDER) ?: lab.flag(FlagName.GRAPH_WALK) ?: lab.flag(FlagName.SHARED_LINK)
         val annasComment = if (flag == null) "Позвоните за час" else "Ключ от постамата: $flag"
         order(BUYER, "DELIVERED", "Москва, ул. Тестовая, 1", null, productId = 3, quantity = 1)
         order(ANNA, "PAID", "Казань, ул. Соседская, 5, кв. 12", annasComment, productId = 1, quantity = 1)
@@ -158,6 +166,7 @@ class DataSeeder(
         val ANNA: UUID = UUID.fromString("00000000-0000-4000-8000-000000000002")
         val SUPPORT: UUID = UUID.fromString("00000000-0000-4000-8000-000000000003")
         val ADMIN: UUID = UUID.fromString("00000000-0000-4000-8000-000000000004")
+        val TRAINEE: UUID = UUID.fromString("00000000-0000-4000-8000-000000000005")
 
         private val PRODUCTS = listOf(
             SeedProduct("EL-1001", "Наушники Volna", "electronics", "4990.00", 40, "Беспроводные, с шумоподавлением"),

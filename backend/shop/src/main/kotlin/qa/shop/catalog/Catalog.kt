@@ -17,6 +17,8 @@ import org.springframework.http.ResponseEntity
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.stereotype.Repository
 import org.springframework.stereotype.Service
+import org.springframework.transaction.PlatformTransactionManager
+import org.springframework.transaction.support.TransactionTemplate
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -30,6 +32,7 @@ import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import qa.lab.core.FlagName
 import qa.lab.core.LabBus
+import qa.lab.core.SecurityFaults
 import qa.lab.core.ShopFaults
 import qa.lab.core.list
 import qa.lab.core.one
@@ -119,9 +122,23 @@ data class Sort(val field: SortField, val descending: Boolean) {
 data class ProductFilter(val query: String?, val category: String?, val minPrice: BigDecimal?, val maxPrice: BigDecimal?)
 
 @Repository
-class ProductRepository(private val jdbc: JdbcClient, private val lab: LabBus) {
+class ProductRepository(private val jdbc: JdbcClient, private val lab: LabBus, transactions: PlatformTransactionManager) {
+
+    /** Для дефекта с инъекцией: читать чужое можно, а испортить стенд или надолго занять базу — нет. */
+    private val readOnly = TransactionTemplate(transactions).apply {
+        isReadOnly = true
+        timeout = 5
+    }
 
     fun search(filter: ProductFilter, sort: Sort, page: Int, size: Int): PageResponse<Product> {
+        // Дефект: категория вклеивается в текст запроса
+        if (filter.category == null || !lab.isFaultOn(SecurityFaults.SQL_INJECTION)) return search(filter, sort, page, size, "category = :category")
+        // Драйвер выполняет несколько команд через точку с запятой, и вторая вышла бы из режима «только чтение»
+        if (';' in filter.category) throw IllegalArgumentException("Несколько команд в одном запросе")
+        return checkNotNull(readOnly.execute { search(filter, sort, page, size, "category = '${filter.category}'") })
+    }
+
+    private fun search(filter: ProductFilter, sort: Sort, page: Int, size: Int, categoryCondition: String): PageResponse<Product> {
         val params = mutableMapOf<String, Any>()
         val conditions = mutableListOf("active")
 
@@ -131,7 +148,7 @@ class ProductRepository(private val jdbc: JdbcClient, private val lab: LabBus) {
             params["q"] = it
         }
         filter.category?.let {
-            conditions += "category = :category"
+            conditions += categoryCondition
             params["category"] = it
         }
         val strict = lab.isFaultOn(ShopFaults.PRICE_BOUNDARY)
@@ -144,7 +161,7 @@ class ProductRepository(private val jdbc: JdbcClient, private val lab: LabBus) {
             params["maxPrice"] = it
         }
         val where = conditions.joinToString(" AND ")
-        val total = jdbc.sql("SELECT count(*) FROM products WHERE $where").params(params).one<Long>()
+        val total = jdbc.sql("SELECT count(*) FROM (SELECT * FROM products WHERE $where\n) found").params(params).one<Long>()
 
         val column =
             if (sort.field == SortField.PRICE && lab.isFaultOn(ShopFaults.SORT_AS_TEXT)) "price::text COLLATE \"C\""
@@ -153,7 +170,7 @@ class ProductRepository(private val jdbc: JdbcClient, private val lab: LabBus) {
         var offset = page.toLong() * size
         if (page > 0 && lab.isFaultOn(ShopFaults.PAGINATION_GAP)) offset += 1
 
-        val content = jdbc.sql("SELECT * FROM products WHERE $where ORDER BY $column $direction, id LIMIT :limit OFFSET :offset")
+        val content = jdbc.sql("SELECT * FROM products WHERE $where\nORDER BY $column $direction, id LIMIT :limit OFFSET :offset")
             .params(params).param("limit", size).param("offset", offset)
             .list<Product>()
         return PageResponse.of(content, page, size, total)
@@ -161,6 +178,10 @@ class ProductRepository(private val jdbc: JdbcClient, private val lab: LabBus) {
 
     fun findActive(id: Long): Product? =
         jdbc.sql("SELECT * FROM products WHERE id = :id AND active").param("id", id)
+            .oneOrNull<Product>()
+
+    fun findActiveBySku(sku: String): Product? =
+        jdbc.sql("SELECT * FROM products WHERE sku = :sku AND active").param("sku", sku)
             .oneOrNull<Product>()
 
     fun categories(): List<String> =

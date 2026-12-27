@@ -146,6 +146,16 @@ class CartService(
         return view(userId)
     }
 
+    /** Весь список или ничего: ошибка в одной строке отменяет остальные. */
+    @Transactional
+    fun addAll(userId: UUID, items: List<Pair<String, Int>>): CartResponse {
+        for ((sku, quantity) in items) {
+            val product = products.findActiveBySku(sku) ?: throw notFound("PRODUCT_NOT_FOUND", "Товар с артикулом $sku не найден")
+            add(userId, product.id, quantity)
+        }
+        return view(userId)
+    }
+
     @Transactional
     fun changeQuantity(userId: UUID, productId: Long, quantity: Int): CartResponse {
         // Дефект: проверка есть при добавлении, но забыта при изменении

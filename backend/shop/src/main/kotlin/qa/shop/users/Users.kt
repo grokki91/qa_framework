@@ -4,20 +4,28 @@ import com.fasterxml.jackson.annotation.JsonIgnore
 import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
+import jakarta.validation.constraints.NotBlank
+import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Pattern
 import jakarta.validation.constraints.Size
+import org.springframework.http.HttpStatus
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.stereotype.Repository
 import org.springframework.stereotype.Service
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PatchMapping
+import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import qa.lab.core.LabBus
 import qa.lab.core.ShopFaults
 import qa.lab.core.oneOrNull
+import qa.shop.auth.AuthService
+import qa.shop.auth.PASSWORD_MESSAGE
+import qa.shop.auth.PASSWORD_RULE
 import qa.shop.common.badRequest
 import qa.shop.config.Secured
 import java.time.OffsetDateTime
@@ -78,6 +86,10 @@ class UserRepository(private val jdbc: JdbcClient) {
             .param("name", name).param("phone", phone).param("id", id).update()
     }
 
+    fun updatePassword(id: UUID, passwordHash: String) {
+        jdbc.sql("UPDATE users SET password_hash = :hash WHERE id = :id").param("hash", passwordHash).param("id", id).update()
+    }
+
     fun assignOwnRole(id: UUID, role: Role) {
         jdbc.sql("UPDATE users SET role = :role, role_self_assigned = TRUE WHERE id = :id")
             .param("role", role.name).param("id", id).update()
@@ -91,6 +103,14 @@ data class UpdateProfileRequest(
     val phone: String? = null,
     @field:Schema(hidden = true)
     val role: String? = null,
+)
+
+data class ChangePasswordRequest(
+    @field:NotBlank(message = "Укажите текущий пароль")
+    val currentPassword: String?,
+    @field:NotNull(message = "Укажите новый пароль")
+    @field:Pattern(regexp = PASSWORD_RULE, message = PASSWORD_MESSAGE)
+    val newPassword: String?,
 )
 
 @Service
@@ -112,7 +132,7 @@ class UserService(private val users: UserRepository, private val lab: LabBus) {
 @RequestMapping("/api/v1/users/me")
 @Tag(name = "Профиль")
 @Secured
-class UserController(private val service: UserService) {
+class UserController(private val service: UserService, private val auth: AuthService) {
 
     @GetMapping
     fun me(@AuthenticationPrincipal user: User) = UserResponse(user)
@@ -120,4 +140,9 @@ class UserController(private val service: UserService) {
     @PatchMapping
     fun update(@AuthenticationPrincipal user: User, @Valid @RequestBody request: UpdateProfileRequest) =
         UserResponse(service.updateProfile(user, request))
+
+    @PostMapping("/password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    fun changePassword(@AuthenticationPrincipal user: User, @Valid @RequestBody request: ChangePasswordRequest) =
+        auth.changePassword(user, request.currentPassword!!, request.newPassword!!)
 }

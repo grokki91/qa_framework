@@ -11,9 +11,16 @@ data class ShopProperties(
     val chatAuthTimeout: Duration,
     /** Порт служебной страницы, которая видна только изнутри контейнера. */
     val internalPort: Int,
+    val delivery: Delivery,
 ) {
 
     data class Jwt(val secret: String, val accessTtl: Duration, val refreshTtl: Duration)
+
+    data class Delivery(
+        val url: String,
+        /** Сколько ждать ответа доставки. Меньше двух секунд из требования RES-2: нужно время и на свою работу. */
+        val timeout: Duration,
+    )
 
     data class Lab(
         /** Пароль для служебных вызовов тренажёра. */

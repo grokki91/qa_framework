@@ -1,8 +1,8 @@
 export type CheckType = 'EVIDENCE' | 'FLAG' | 'ANSWER' | 'AUTOTEST'
 export type ChallengeStatus = 'NEW' | 'IN_PROGRESS' | 'SOLVED' | 'GAVE_UP'
-export type LabMode = 'CLEAN' | 'FREE' | 'CHALLENGE' | 'HUNT' | 'TEST_RUN'
+export type LabMode = 'CLEAN' | 'FREE' | 'CHALLENGE' | 'HUNT' | 'TEST_RUN' | 'EXAM'
 
-export type Section = 'REST' | 'MESSAGING' | 'PROTOCOLS' | 'REALTIME' | 'MOBILE'
+export type Section = 'REST' | 'MESSAGING' | 'PROTOCOLS' | 'REALTIME' | 'MOBILE' | 'RESILIENCE'
 
 export interface Links {
   shop: string
@@ -13,6 +13,7 @@ export interface Links {
   rabbit: string
   grpc: string
   postgres: string
+  toxiproxy: string
 }
 
 export interface Stand {
@@ -22,6 +23,7 @@ export interface Stand {
   faultIds: string[] | null
   links: Links
   unavailable: string[]
+  brokenLinks: string[]
 }
 
 export interface Fault {
@@ -77,6 +79,7 @@ export interface Hunt {
 export interface TestRun {
   id: number
   challengeId: string | null
+  examId: number | null
   status: 'RUNNING' | 'COMPLETED' | 'INVALID' | 'ABORTED'
   message: string
   killed: number
@@ -91,6 +94,25 @@ export interface TestRun {
   }[]
   startedAt: string
   finishedAt: string | null
+}
+
+export interface Exam {
+  id: number
+  status: 'HUNTING' | 'TESTING' | 'FINISHED' | 'ABANDONED'
+  hidden: number
+  reports: string[]
+  startedAt: string
+  expiresAt: string
+  finishedAt: string | null
+  result: {
+    score: number
+    passed: boolean
+    huntScore: number
+    testScore: number
+    faults: { fault: Fault; found: boolean }[]
+    falseReports: string[]
+    testRun: TestRun | null
+  } | null
 }
 
 async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -137,4 +159,11 @@ export const api = {
   finishHunt: (id: number) => post<Hunt>(`/hunts/${id}/finish`),
 
   testRuns: () => get<TestRun[]>('/test-runs'),
+
+  exams: () => get<Exam[]>('/exams'),
+  startExam: () => post<Exam>('/exams'),
+  examReport: (id: number, requirementId: string, violated: boolean) =>
+    request<Exam>(violated ? 'PUT' : 'DELETE', `/exams/${id}/reports/${requirementId}`),
+  finishExamHunt: (id: number) => post<Exam>(`/exams/${id}/finish-hunt`),
+  finishExam: (id: number) => post<Exam>(`/exams/${id}/finish`),
 }

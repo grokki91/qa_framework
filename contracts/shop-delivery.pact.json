@@ -1,0 +1,31 @@
+{
+  "consumer": { "name": "shop" },
+  "provider": { "name": "delivery" },
+  "interactions": [
+    {
+      "description": "запрос доставки отправленного заказа",
+      "providerStates": [{ "name": "стенд сброшен, заказ 3 в пути" }],
+      "request": { "method": "GET", "path": "/api/v1/deliveries/3" },
+      "response": {
+        "status": 200,
+        "headers": { "Content-Type": "application/json" },
+        "body": { "orderId": 3, "status": "IN_TRANSIT", "updatedAt": "2026-01-01T10:00:00Z" },
+        "matchingRules": {
+          "body": {
+            "$.updatedAt": {
+              "combine": "AND",
+              "matchers": [{ "match": "regex", "regex": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?(Z|[+-]\\d{2}:\\d{2})$" }]
+            }
+          }
+        }
+      }
+    },
+    {
+      "description": "запрос доставки, которой нет",
+      "providerStates": [{ "name": "доставки 999999 нет" }],
+      "request": { "method": "GET", "path": "/api/v1/deliveries/999999" },
+      "response": { "status": 404 }
+    }
+  ],
+  "metadata": { "pactSpecification": { "version": "3.0.0" } }
+}

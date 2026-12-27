@@ -27,6 +27,7 @@ import qa.shop.auth.AuthService
 import qa.shop.auth.PASSWORD_MESSAGE
 import qa.shop.auth.PASSWORD_RULE
 import qa.shop.common.badRequest
+import qa.shop.config.LoadFaults
 import qa.shop.config.Secured
 import java.time.OffsetDateTime
 import java.util.UUID
@@ -132,10 +133,10 @@ class UserService(private val users: UserRepository, private val lab: LabBus) {
 @RequestMapping("/api/v1/users/me")
 @Tag(name = "Профиль")
 @Secured
-class UserController(private val service: UserService, private val auth: AuthService) {
+class UserController(private val service: UserService, private val auth: AuthService, private val load: LoadFaults) {
 
     @GetMapping
-    fun me(@AuthenticationPrincipal user: User) = UserResponse(user)
+    fun me(@AuthenticationPrincipal user: User) = UserResponse(load.currentUser(user))
 
     @PatchMapping
     fun update(@AuthenticationPrincipal user: User, @Valid @RequestBody request: UpdateProfileRequest) =

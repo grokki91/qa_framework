@@ -35,6 +35,7 @@ data class TestRunVariant(
 data class TestRunView(
     val id: Long,
     val challengeId: String?,
+    val examId: Long?,
     val status: TestRunStatus,
     val message: String,
     val killed: Int,
@@ -56,9 +57,10 @@ class TestRunService(
     private val catalog: LabCatalog,
     private val lab: LabControl,
     private val challenges: ChallengeService,
+    private val exams: ExamRepository,
 ) {
     private data class RunRow(
-        val id: Long, val challengeId: String?, val status: TestRunStatus,
+        val id: Long, val challengeId: String?, val examId: Long?, val status: TestRunStatus,
         val startedAt: OffsetDateTime, val finishedAt: OffsetDateTime?,
     )
 
@@ -79,9 +81,22 @@ class TestRunService(
             if (challenge.check.type != CheckType.AUTOTEST) throw badRequest("Задание $challengeId проверяется не автотестами")
             challenge.faults.toList()
         }
+        return start(faultIds, challengeId, examId = null)
+    }
+
+    /** Вторая часть экзамена: по нескольку дефектов из каждого раздела. */
+    @Transactional
+    fun startExam(): Started {
+        val exam = exams.active() ?: throw conflict("Экзамен не идёт. Начните его на странице «Экзамен»")
+        if (exam.status == ExamStatus.HUNTING) throw conflict("Сначала завершите первую часть экзамена, охоту")
+        if (exam.isExpired()) throw conflict("Время экзамена вышло")
+        return start(catalog.randomFaultIds(ExamService.TESTS_PER_SECTION).shuffled(SecureRandom()), challengeId = null, exam.id)
+    }
+
+    private fun start(faultIds: List<String>, challengeId: String?, examId: Long?): Started {
         val steps = listOf(null) + faultIds + listOf(null)
-        val id = jdbc.sql("INSERT INTO test_runs (challenge_id) VALUES (:challenge) RETURNING id")
-            .param("challenge", challengeId).one<Long>()
+        val id = jdbc.sql("INSERT INTO test_runs (challenge_id, exam_id) VALUES (:challenge, :exam) RETURNING id")
+            .param("challenge", challengeId).param("exam", examId).one<Long>()
         steps.forEachIndexed { index, faultId ->
             jdbc.sql("INSERT INTO test_run_steps (run_id, position, fault_id) VALUES (:run, :position, :fault)")
                 .param("run", id).param("position", index + 1).param("fault", faultId).update()
@@ -117,7 +132,8 @@ class TestRunService(
             steps.any { it.faultId == null && it.failed() } -> finish(id, TestRunStatus.INVALID)
             steps.all { it.exitCode != null } -> {
                 finish(id, TestRunStatus.COMPLETED)
-                val challengeId = find(id).challengeId
+                val (_, challengeId, examId) = find(id)
+                if (examId != null) exams.finish(examId)
                 if (challengeId != null && steps.all { it.faultId == null || it.failed() }) challenges.markSolved(challengeId)
             }
         }
@@ -152,7 +168,7 @@ class TestRunService(
             )
         }
         return TestRunView(
-            run.id, run.challengeId, run.status, message(run.status, steps), mutants.count { it.failed() }, mutants.size,
+            run.id, run.challengeId, run.examId, run.status, message(run.status, steps), mutants.count { it.failed() }, mutants.size,
             variants, run.startedAt, run.finishedAt,
         )
     }
@@ -206,8 +222,9 @@ class RunnerController(private val service: TestRunService) {
     fun start(
         @RequestParam(required = false) challenge: String?,
         @RequestParam(required = false) section: Section?,
+        @RequestParam(defaultValue = "false") exam: Boolean,
     ): String =
-        service.start(challenge, section).let { "${it.id} ${it.steps}" }
+        (if (exam) service.startExam() else service.start(challenge, section)).let { "${it.id} ${it.steps}" }
 
     /** Ответ: `STEP|номер|всего|название` или `DONE`. */
     @PostMapping("/{id}/next")

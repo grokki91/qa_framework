@@ -25,6 +25,19 @@ class DeliveryData(private val jdbc: JdbcClient, private val guard: WorldGuard) 
     fun clear() {
         guard.waitForHandlers()
         jdbc.sql("TRUNCATE deliveries, processed_events, notifications RESTART IDENTITY").update()
+        seed()
+    }
+
+    /** Доставки готовых заказов магазина (см. DataSeeder). Первый запуск заполняет миграция V2. */
+    private fun seed() {
+        jdbc.sql(
+            """
+            INSERT INTO deliveries (order_id, status, address, last_sequence) VALUES
+                (1, 'DELIVERED', 'Москва, ул. Тестовая, 1', 0),
+                (2, 'PREPARING', 'Казань, ул. Соседская, 5, кв. 12', 0),
+                (3, 'IN_TRANSIT', 'Москва, ул. Тестовая, 1', 0)
+            """
+        ).update()
     }
 }
 

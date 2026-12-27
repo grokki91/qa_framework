@@ -13,9 +13,9 @@ export function AutotestsPage() {
         <h2>Как запустить</h2>
         <p>Откройте папку с тестами и передайте команду запуска после двойного дефиса. Пример для стартового проекта <code>autotests</code>:</p>
         <Command>java ../tools/TestLab.java -- ./gradlew test</Command>
-        <p>Подойдёт любой инструмент, который при упавшем тесте завершается с ненулевым кодом: pytest, Playwright, Newman.</p>
+        <p>Подойдёт любой инструмент, который при упавшем тесте завершается с ненулевым кодом: pytest, Playwright, Newman, k6.</p>
         <Command>java ../tools/TestLab.java -- pytest</Command>
-        <p>Чтобы проверить только один раздел, добавьте <code>--section rest</code>, <code>--section messaging</code>, <code>--section protocols</code>, <code>--section realtime</code> или <code>--section mobile</code>. Дефекты приложения проверяются только отдельно, из папки <code>android</code>:</p>
+        <p>Чтобы проверить только один раздел, добавьте <code>--section rest</code>, <code>--section messaging</code>, <code>--section protocols</code>, <code>--section realtime</code>, <code>--section resilience</code> или <code>--section mobile</code>. Дефекты приложения проверяются только отдельно, из папки <code>android</code>:</p>
         <Command>java ../tools/TestLab.java --section mobile -- ./gradlew connectedDebugAndroidTest</Command>
         <p className="muted">Нужна Java 17 или новее. Пока идёт прогон, стендом управляет тренажёр, а данные сбрасываются перед каждым вариантом.</p>
       </section>
@@ -29,7 +29,7 @@ export function AutotestsPage() {
   )
 }
 
-function Run({ run, open }: { run: TestRun; open: boolean }) {
+export function Run({ run, open }: { run: TestRun; open: boolean }) {
   const current = run.status === 'RUNNING' ? run.variants.findIndex(v => v.testsFailed === null) : -1
   const cell = (v: TestRun['variants'][number], i: number) => {
     if (v.testsFailed === null) return i === current ? 'current' : 'pending'
@@ -40,7 +40,7 @@ function Run({ run, open }: { run: TestRun; open: boolean }) {
 
   return (
     <details className="area" open={open}>
-      <summary>{formatDate(run.startedAt)}: {run.message}{run.challengeId && ' (задание)'}</summary>
+      <summary>{formatDate(run.startedAt)}: {run.message}{run.challengeId && ' (задание)'}{run.examId && ' (экзамен)'}</summary>
       <div className="variants">
         {run.variants.map((v, i) => (
           <span key={i} className={cell(v, i)} title={v.label + (v.seconds === null ? '' : `, ${v.seconds} с`)}>

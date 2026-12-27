@@ -1,6 +1,7 @@
 package qa.shop.messaging
 
 import org.apache.kafka.clients.producer.ProducerRecord
+import org.slf4j.LoggerFactory
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.kafka.core.KafkaTemplate
 import org.springframework.scheduling.annotation.Scheduled
@@ -10,16 +11,20 @@ import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionTemplate
+import qa.lab.core.EvidenceType
 import qa.lab.core.FlagName
 import qa.lab.core.LabBus
 import qa.lab.core.MessageHeaders
 import qa.lab.core.MessagingFaults
+import qa.lab.core.ResilienceFaults
 import qa.lab.core.Topics
 import qa.lab.core.list
 import qa.lab.core.one
+import qa.shop.config.recordAfterCommit
 import qa.shop.orders.Order
 import qa.shop.orders.OrderStatus
 import tools.jackson.databind.ObjectMapper
+import tools.jackson.databind.node.ObjectNode
 import java.math.BigDecimal
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
@@ -88,8 +93,15 @@ class OrderEvents(
             """
         )
             .param("orderId", order.id).param("sequence", sequence).param("eventId", event.eventId)
-            .param("type", event.eventType).param("payload", mapper.writeValueAsString(event)).param("debug", debug)
+            .param("type", event.eventType).param("payload", payload(event)).param("debug", debug)
             .update()
+    }
+
+    private fun payload(event: OrderEvent): String {
+        if (!lab.isFaultOn(ResilienceFaults.EVENT_TIME)) return mapper.writeValueAsString(event)
+        // Дефект: время стало числом, а schemaVersion осталась прежней
+        val json = mapper.valueToTree<ObjectNode>(event).put("occurredAt", event.occurredAt.toInstant().toEpochMilli())
+        return mapper.writeValueAsString(json)
     }
 
     private fun eventType(status: OrderStatus) =
@@ -104,6 +116,8 @@ class OrderEvents(
 @Component
 class OutboxPublisher(private val jdbc: JdbcClient, private val kafka: KafkaTemplate<String, String>, private val lab: LabBus) {
 
+    private val log = LoggerFactory.getLogger(javaClass)
+
     private data class Row(
         val id: Long, val orderId: Long, val sequence: Int, val eventId: UUID, val eventType: String, val payload: String, val debug: String?,
     )
@@ -114,7 +128,14 @@ class OutboxPublisher(private val jdbc: JdbcClient, private val kafka: KafkaTemp
         val rows = jdbc.sql("SELECT * FROM outbox ORDER BY id LIMIT 100 FOR UPDATE").list<Row>()
         if (rows.isEmpty()) return
 
-        rows.map { kafka.send(record(it)) }.forEach { it.get(10, TimeUnit.SECONDS) }
+        try {
+            rows.map { kafka.send(record(it)) }.forEach { it.get(10, TimeUnit.SECONDS) }
+        } catch (e: Exception) {
+            // Дефект: ошибка отправки записана в журнал, а события всё равно удаляются
+            if (!lab.isFaultOn(ResilienceFaults.EVENT_LOST)) throw e
+            log.warn("Не удалось отправить события, пропускаем: {}", rows.size)
+            lab.recordAfterCommit(EvidenceType.EVENT_LOST)
+        }
         jdbc.sql("DELETE FROM outbox WHERE id IN (:ids)").param("ids", rows.map { it.id }).update()
     }
 

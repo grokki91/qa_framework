@@ -85,6 +85,12 @@ export function ChallengePage() {
                   <ToolLink to="rabbitConsole">Консоль RabbitMQ</ToolLink>
                 </>
               )}
+              {c.section === 'RESILIENCE' && (
+                <>
+                  <ToolLink to="delivery" path="/swagger-ui.html">Swagger доставки</ToolLink>
+                  <ToolLink to="kafkaConsole">Консоль Kafka</ToolLink>
+                </>
+              )}
               <Link to="/stand">Учётные записи и адреса</Link>
               <Link to="/spec">Спецификация</Link>
             </p>

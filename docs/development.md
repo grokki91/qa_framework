@@ -44,6 +44,18 @@ val rounding = if (lab.isFaultOn(ShopFaults.DISCOUNT_TRUNCATED)) RoundingMode.DO
 - Сообщение чата сохраняется в базе и только потом рассылается. Вход в комнату и рассылка выполняются по очереди, поэтому сообщение приходит ровно один раз.
 - Открытые соединения закрывает `StandReset`: новое занятие начинается без старых подписчиков.
 
+## Нагрузка, хаос и контракты
+
+- Магазин ходит в доставку и Kafka, а доставка в RabbitMQ через Toxiproxy (`infra/toxiproxy.json`). Поэтому у Kafka есть отдельный адрес `PROXIED`: брокер сам сообщает клиенту, куда подключаться, и иначе увёл бы его мимо прокси.
+- `StandClient.resetData` первым делом чинит связи, иначе сброс не прошёл бы.
+- Дефекты нагрузки задерживают ответ явно (`LoadFaults`), а не лишней работой. Разница с исправной версией в разы больше порогов, и проверки не зависят от мощности компьютера.
+- Файлы в `contracts` пишутся руками. Код обязан им соответствовать, за этим следят `ResilienceTest` и `e2e`.
+- Доставки заказов 1–3 есть сразу после сброса (`DeliveryData`), на них опирается Pact-контракт.
+
+## Экзамен
+
+Первая часть — режим `EXAM`, вторая — обычный прогон автотестов с `exam_id`. Между частями стенд исправен. Любой другой режим прерывает экзамен, это решает `LabControl.closeOthers`. По истечении времени экзамен завершает `ExamClock`, но начатый прогон доходит до конца.
+
 ## Android
 
 - Дефекты живут в коде приложения, список — в `Faults.kt`. Он должен совпадать с `AppFaults` в `lab-core`, за этим следит `AppTest`.
@@ -55,9 +67,9 @@ val rounding = if (lab.isFaultOn(ShopFaults.DISCOUNT_TRUNCATED)) RoundingMode.DO
 ## Добавить дефект
 
 1. Требование, которое он нарушает, должно быть в `trainer/src/main/resources/lab/requirements.yaml`. Один дефект — одно требование.
-2. Идентификатор — в `ShopFaults`, `MessagingFaults`, `ProtocolFaults`, `RealtimeFaults` или `AppFaults`, описание — в `lab/faults.yaml`. Если списки разойдутся, тренажёр не запустится.
+2. Идентификатор — в `ShopFaults`, `MessagingFaults`, `ProtocolFaults`, `RealtimeFaults`, `ResilienceFaults` или `AppFaults`, описание — в `lab/faults.yaml`. Если списки разойдутся, тренажёр не запустится.
 3. Ветка с дефектом — в коде сервиса.
-4. Эталонная проверка — в `FaultMatrixTest` (REST), `MessagingTest` (события и поставки), `ProtocolsTest` (GraphQL, SOAP, gRPC), `RealtimeTest` (SSE, чат, сквозные сценарии) `DeliveryTest` или `AppTest` (приложение). Тест убедится, что дефект ловится своей проверкой и не ломает чужие.
+4. Эталонная проверка — в `FaultMatrixTest` (REST), `MessagingTest` (события и поставки), `ProtocolsTest` (GraphQL, SOAP, gRPC), `RealtimeTest` (SSE, чат, сквозные сценарии), `ResilienceTest` (нагрузка, отказы, контракты), `DeliveryTest` или `AppTest` (приложение). Тест убедится, что дефект ловится своей проверкой и не ломает чужие.
 
 ## Добавить задание
 
@@ -70,7 +82,7 @@ val rounding = if (lab.isFaultOn(ShopFaults.DISCOUNT_TRUNCATED)) RoundingMode.DO
 | `ANSWER` | решающий вводит ответ |
 | `AUTOTEST` | автотест зелёный на исправной версии и красный на сломанной |
 
-Затем добавьте решение в `e2e/test_rest.py`, `e2e/test_messaging.py`, `e2e/test_protocols.py`, `e2e/test_realtime.py` или `e2e/test_mobile.py`. Без него `test_every_challenge_is_covered` не пройдёт.
+Затем добавьте решение в `e2e/test_rest.py`, `e2e/test_messaging.py`, `e2e/test_protocols.py`, `e2e/test_realtime.py`, `e2e/test_resilience.py` или `e2e/test_mobile.py`. Без него `test_every_challenge_is_covered` не пройдёт.
 
 ## Тесты
 
@@ -98,7 +110,7 @@ cd web && npm install && npm run dev
 
 | Запрос | Ответ |
 |---|---|
-| `POST /api/runner/start` | `<id прогона> <число шагов>`. Параметр `challenge=<id>` проверяет одно задание, `section=REST`, `section=MESSAGING`, `section=PROTOCOLS`, `section=REALTIME` или `section=MOBILE` — один раздел |
+| `POST /api/runner/start` | `<id прогона> <число шагов>`. Параметр `challenge=<id>` проверяет одно задание, `section=REST`, `section=MESSAGING`, `section=PROTOCOLS`, `section=REALTIME`, `section=RESILIENCE` или `section=MOBILE` — один раздел, `exam=true` — вторая часть экзамена |
 | `POST /api/runner/<id>/next` | `STEP\|номер\|всего\|название` или `DONE` |
 | `POST /api/runner/<id>/result?exitCode=<код>` | результат текущего шага |
 | `GET /api/runner/<id>/report` | итог текстом |

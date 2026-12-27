@@ -18,6 +18,8 @@ data class StandView(
     val links: TrainerProperties.Links,
     /** Сервисы, которые не отвечают. */
     val unavailable: List<String>,
+    /** Связи между сервисами, оборванные или замедленные через Toxiproxy. */
+    val brokenLinks: List<String>,
 )
 
 data class FaultSelection(val faultIds: Set<String>)
@@ -39,11 +41,12 @@ class StandController(
             LabMode.CHALLENGE -> catalog.challenge(state.ref!!)?.title ?: "Задание"
             LabMode.HUNT -> "Слепая охота"
             LabMode.TEST_RUN -> "Проверка автотестов"
+            LabMode.EXAM -> "Экзамен"
         }
         return StandView(
             state.mode, state.ref, title,
             state.faultIds.takeIf { state.mode == LabMode.FREE || state.mode == LabMode.CLEAN },
-            properties.links, stand.unavailable(),
+            properties.links, stand.unavailable(), stand.brokenLinks(),
         )
     }
 

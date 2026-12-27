@@ -43,6 +43,7 @@ import qa.shop.common.PageResponse
 import qa.shop.common.badRequest
 import qa.shop.common.conflict
 import qa.shop.common.notFound
+import qa.shop.config.LoadFaults
 import qa.shop.config.Secured
 import java.math.BigDecimal
 import java.net.URI
@@ -218,13 +219,14 @@ class ProductRepository(private val jdbc: JdbcClient, private val lab: LabBus, t
 }
 
 @Service
-class CatalogService(private val products: ProductRepository, private val lab: LabBus) {
+class CatalogService(private val products: ProductRepository, private val lab: LabBus, private val load: LoadFaults) {
 
     fun search(filter: ProductFilter, sortParam: String, page: Int, size: Int): PageResponse<Product> {
         val sort = Sort.parse(sortParam) ?: throw badSort(sortParam)
         if (filter.minPrice != null && filter.maxPrice != null && filter.minPrice > filter.maxPrice) {
             throw badRequest("VALIDATION_ERROR", "minPrice больше maxPrice")
         }
+        load.slowDown()
         return products.search(filter, sort, page, size)
     }
 
@@ -281,7 +283,7 @@ fun productNotFound(id: Long) = notFound("PRODUCT_NOT_FOUND", "Товар $id н
 @RestController
 @RequestMapping("/api/v1")
 @Tag(name = "Каталог")
-class CatalogController(private val service: CatalogService) {
+class CatalogController(private val service: CatalogService, private val load: LoadFaults) {
 
     @GetMapping("/products")
     fun search(
@@ -302,7 +304,10 @@ class CatalogController(private val service: CatalogService) {
     }
 
     @GetMapping("/products/{id}")
-    fun get(@PathVariable id: Long): ResponseEntity<ProductResponse> = withEtag(service.get(id))
+    fun get(@PathVariable id: Long): ResponseEntity<ProductResponse> {
+        load.queueForProduct()
+        return withEtag(service.get(id))
+    }
 
     @GetMapping("/categories")
     fun categories(): List<String> = service.categories()

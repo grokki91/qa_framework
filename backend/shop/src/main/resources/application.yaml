@@ -46,7 +46,7 @@ spring:
     scheduling:
       pool:
         # Зависшая отправка в Kafka не должна задерживать резервы и потоки остатков
-        size: 3
+        size: 4
 
 server:
   port: ${PORT:8080}
@@ -76,6 +76,8 @@ shop:
     race-window: 60ms
   outbox:
     interval: 200ms
+  stream-interval: 200ms
+  chat-auth-timeout: 5s
   warehouse:
     expire-interval: 300ms
     watch-interval: 200ms

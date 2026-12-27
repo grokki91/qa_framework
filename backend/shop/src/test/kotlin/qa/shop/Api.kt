@@ -25,6 +25,8 @@ class Response(val status: Int, val text: String, private val raw: HttpResponse<
 /** Минимальный клиент для тестов: видит API так же, как внешний пользователь. */
 class Api(private val baseUrl: String, private val token: String? = null) {
 
+    val bearer: String? get() = token
+
     private val http = HttpClient.newHttpClient()
 
     fun get(path: String) = send("GET", path)

@@ -18,6 +18,7 @@ export const sections: { id: Section; title: string }[] = [
   { id: 'REST', title: 'REST API' },
   { id: 'MESSAGING', title: 'Kafka и RabbitMQ' },
   { id: 'PROTOCOLS', title: 'SOAP, gRPC и GraphQL' },
+  { id: 'REALTIME', title: 'WebSocket, SSE и сквозные сценарии' },
 ]
 
 export function InlineText({ children }: { children: string }) {

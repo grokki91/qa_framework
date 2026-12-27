@@ -28,6 +28,7 @@ import qa.lab.core.EvidenceType
 import qa.lab.core.LabBus
 import qa.lab.core.MessagingFaults
 import qa.lab.core.Rabbit
+import qa.lab.core.RealtimeFaults
 import qa.lab.core.Topics
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.Duration
@@ -141,11 +142,16 @@ class DeliveryTest {
             assertThat(receive(Rabbit.RESULTS_DLQ).messageProperties.headers["error-code"]).isEqualTo("UNKNOWN_TASK")
             assertThat(shop.completed).isEmpty()
         },
+        RealtimeFaults.ADDRESS_TRUNCATED to {
+            order("order.shipped", 4, address = LONG_ADDRESS)
+            assertThat(json.readTree(receive(Rabbit.TASKS_QUEUE).body)["address"].stringValue()).isEqualTo(LONG_ADDRESS)
+            assertThat(deliveries.find(ORDER)!!.address).isEqualTo(LONG_ADDRESS)
+        },
     )
 
     @Test
     fun `у каждого дефекта доставки есть эталонная проверка`() {
-        assertThat(probes.keys).isEqualTo(MessagingFaults.DELIVERY)
+        assertThat(probes.keys).isEqualTo(MessagingFaults.DELIVERY + RealtimeFaults.DELIVERY)
     }
 
     @TestFactory
@@ -216,6 +222,9 @@ class DeliveryTest {
         order("order.paid", 2)
         marker()
         assertThat(lab.drainEvidence()).containsExactly(EvidenceType.DELIVERY_ROLLED_BACK)
+        lab.setActiveFaults(setOf(RealtimeFaults.ADDRESS_TRUNCATED, MessagingFaults.NOTIFY_NO_DEAD_LETTER))
+        order("order.shipped", 4, id = 78, address = LONG_ADDRESS)
+        awaitThat { assertThat(lab.drainEvidence()).containsExactly(EvidenceType.ADDRESS_TRUNCATED) }
         notify("n-5", "x@bounce.qa.local")
         val evidence = mutableListOf<String>()
         awaitThat { evidence += lab.drainEvidence(); assertThat(evidence).containsExactly(EvidenceType.NOTIFICATION_LOST) }
@@ -223,11 +232,11 @@ class DeliveryTest {
 
     // --- помощники ---
 
-    private fun order(type: String, sequence: Int, eventId: UUID = UUID.randomUUID(), id: Long = ORDER) {
+    private fun order(type: String, sequence: Int, eventId: UUID = UUID.randomUUID(), id: Long = ORDER, address: String = "Москва") {
         val event = mapOf(
             "eventId" to eventId, "eventType" to type, "sequence" to sequence, "schemaVersion" to 1,
             "order" to mapOf(
-                "id" to id, "total" to "100.50".toBigDecimal(), "address" to "Москва",
+                "id" to id, "total" to "100.50".toBigDecimal(), "address" to address,
                 "customerEmail" to "a@qa.local", "customerPhone" to "+79000000001",
             ),
         )
@@ -256,6 +265,7 @@ class DeliveryTest {
 
     private companion object {
         const val ORDER = 77L
+        val LONG_ADDRESS = "Санкт-Петербург, " + "длинная улица, ".repeat(12) + "дом 5, квартира 12"
         val WAIT: Duration = Duration.ofSeconds(4)
     }
 }

@@ -6,7 +6,9 @@ import org.springframework.transaction.annotation.Transactional
 import qa.lab.core.EvidenceType
 import qa.lab.core.LabBus
 import qa.lab.core.MessagingFaults
+import qa.lab.core.RealtimeFaults
 import qa.lab.core.ShopFaults
+import qa.shop.billing.Refunds
 import qa.shop.cart.CartItem
 import qa.shop.cart.CartRepository
 import qa.shop.cart.Coupon
@@ -39,6 +41,8 @@ class OrderService(
     private val lab: LabBus,
     private val properties: ShopProperties,
     private val events: OrderEvents,
+    private val history: OrderHistory,
+    private val refunds: Refunds,
 ) {
     @Transactional
     fun place(user: User, address: String, comment: String?, idempotencyKey: String?): PlacedOrder {
@@ -66,6 +70,7 @@ class OrderService(
 
         val order = checkNotNull(orders.find(orderId))
         events.statusChanged(order)
+        history.add(orderId, order.status)
         recordEvidence(items, coupon, totals, repeatedKey = previous != null)
         return PlacedOrder(details(order), replayed = false)
     }
@@ -110,6 +115,8 @@ class OrderService(
         if (!lab.isFaultOn(ShopFaults.STOCK_NOT_RETURNED)) {
             orders.items(orderId).forEach { stock.putBack(it.productId, it.quantity) }
         }
+        // Дефект: деньги за оплаченный заказ остаются у магазина
+        if (order.status != OrderStatus.NEW && !lab.isFaultOn(RealtimeFaults.CANCEL_WITHOUT_REFUND)) refundRest(order)
         return changeStatus(order, OrderStatus.CANCELLED)
     }
 
@@ -130,11 +137,19 @@ class OrderService(
             if (!notShippedYet || !lab.isFaultOn(MessagingFaults.COURIER_TRUSTED)) return
             lab.recordAfterCommit(EvidenceType.DELIVERED_WITHOUT_SHIPPING)
         }
-        changeStatus(order, OrderStatus.DELIVERED)
+        // Дефект: статус меняется, но подписчики потока об этом не узнают
+        changeStatus(order, OrderStatus.DELIVERED, visibleInStream = !lab.isFaultOn(RealtimeFaults.COURIER_NOT_STREAMED))
     }
 
-    private fun changeStatus(order: Order, status: OrderStatus): OrderDetails {
+    /** Часть денег могла уже вернуть бухгалтерия. */
+    private fun refundRest(order: Order) {
+        val rest = order.total - refunds.total(order.id)
+        if (rest > BigDecimal.ZERO) refunds.add("order-cancelled:${order.id}", order.id, rest, "Отмена заказа")
+    }
+
+    private fun changeStatus(order: Order, status: OrderStatus, visibleInStream: Boolean = true): OrderDetails {
         orders.setStatus(order.id, status)
+        if (visibleInStream) history.add(order.id, status)
         val changed = order.copy(status = status)
         events.statusChanged(changed)
         return details(changed)

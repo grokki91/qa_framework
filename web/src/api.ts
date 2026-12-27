@@ -2,7 +2,7 @@ export type CheckType = 'EVIDENCE' | 'FLAG' | 'ANSWER' | 'AUTOTEST'
 export type ChallengeStatus = 'NEW' | 'IN_PROGRESS' | 'SOLVED' | 'GAVE_UP'
 export type LabMode = 'CLEAN' | 'FREE' | 'CHALLENGE' | 'HUNT' | 'TEST_RUN'
 
-export type Section = 'REST' | 'MESSAGING' | 'PROTOCOLS'
+export type Section = 'REST' | 'MESSAGING' | 'PROTOCOLS' | 'REALTIME'
 
 export interface Links {
   shop: string

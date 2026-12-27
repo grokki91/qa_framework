@@ -4,7 +4,12 @@ import org.springframework.boot.context.properties.ConfigurationProperties
 import java.time.Duration
 
 @ConfigurationProperties("shop")
-data class ShopProperties(val jwt: Jwt, val lab: Lab) {
+data class ShopProperties(
+    val jwt: Jwt,
+    val lab: Lab,
+    /** Сколько ждать токен от нового участника чата. */
+    val chatAuthTimeout: Duration,
+) {
 
     data class Jwt(val secret: String, val accessTtl: Duration, val refreshTtl: Duration)
 

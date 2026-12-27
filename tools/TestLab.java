@@ -27,7 +27,7 @@ public class TestLab {
 
             Параметры:
               --challenge id   проверить решение одного задания
-              --section имя    проверить один раздел: rest, messaging или protocols
+              --section имя    проверить один раздел: rest, messaging, protocols или realtime
               --trainer url    адрес тренажёра, по умолчанию http://localhost:3000
               --verbose        показывать вывод тестов для каждого варианта
 

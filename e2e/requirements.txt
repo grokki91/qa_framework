@@ -2,3 +2,4 @@ pytest==9.*
 requests==2.*
 confluent-kafka==2.*
 grpcio-tools==1.*
+websockets==15.*

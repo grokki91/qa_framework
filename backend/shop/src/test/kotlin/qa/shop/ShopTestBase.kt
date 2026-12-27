@@ -40,7 +40,7 @@ class TestInfrastructure {
 
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = ["shop.lab.idempotency-fault-ttl=200ms", "shop.lab.race-window=100ms", "shop.outbox.interval=50ms", "spring.grpc.server.port=0"],
+    properties = ["shop.lab.idempotency-fault-ttl=200ms", "shop.lab.race-window=100ms", "shop.outbox.interval=50ms", "spring.grpc.server.port=0", "shop.chat-auth-timeout=1s"],
 )
 @Import(TestInfrastructure::class)
 abstract class ShopTestBase {

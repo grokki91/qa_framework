@@ -30,6 +30,7 @@ export function App() {
           <Link to="/" className="brand"><img src="/favicon.svg" alt="" width="28" height="28" />QA-полигон</Link>
           <nav aria-label="Разделы">
             {pages.map(s => <NavLink key={s.to} to={s.to} end={s.to === '/'}>{s.label}</NavLink>)}
+            {stand.data && <a href={stand.data.links.storefront} target="_blank" rel="noreferrer" data-testid="open-storefront">Открыть магазин ↗</a>}
           </nav>
         </aside>
         <div className="content">

@@ -16,7 +16,8 @@ export function StandPage() {
         <h2>Адреса</h2>
         <table>
           <tbody>
-            <tr><th scope="row">Магазин</th><td><code>{links?.shop}/api/v1</code>, <ToolLink to="shop" path="/swagger-ui.html">Swagger</ToolLink>, <ToolLink to="shop" path="/v3/api-docs">OpenAPI</ToolLink></td></tr>
+            <tr><th scope="row">Веб-магазин</th><td><ToolLink to="storefront" />, сайт для покупателя, поддержки, администратора и курьера</td></tr>
+            <tr><th scope="row">API магазина</th><td><code>{links?.shop}/api/v1</code>, <ToolLink to="shop" path="/swagger-ui.html">Swagger</ToolLink>, <ToolLink to="shop" path="/v3/api-docs">OpenAPI</ToolLink></td></tr>
             <tr><th scope="row">Страница товара</th><td><ToolLink to="shop" path="/storefront/products/1" />, обычный HTML с отзывами покупателей</td></tr>
             <tr><th scope="row">GraphQL</th><td><code>{links?.shop}/graphql</code>, <ToolLink to="shop" path="/graphiql">редактор GraphiQL</ToolLink></td></tr>
             <tr><th scope="row">SOAP</th><td><code>{links?.shop}/ws</code>, <ToolLink to="shop" path="/ws/billing.wsdl">WSDL</ToolLink>, нужен токен сотрудника</td></tr>

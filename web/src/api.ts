@@ -5,6 +5,7 @@ export type LabMode = 'CLEAN' | 'FREE' | 'CHALLENGE' | 'HUNT' | 'TEST_RUN' | 'EX
 export type Section = 'REST' | 'MESSAGING' | 'PROTOCOLS' | 'REALTIME' | 'MOBILE' | 'RESILIENCE' | 'SECURITY'
 
 export interface Links {
+  storefront: string
   shop: string
   delivery: string
   kafkaConsole: string

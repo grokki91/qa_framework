@@ -23,6 +23,7 @@ data class TrainerProperties(val labToken: String, val services: Services, val l
 
     /** Адреса, по которым стенд доступен пользователю. */
     data class Links(
+        val storefront: String,
         val shop: String,
         val delivery: String,
         val kafkaConsole: String,

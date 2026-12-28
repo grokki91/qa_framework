@@ -1,5 +1,6 @@
 package qa.shop.orders
 
+import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatus
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -45,6 +46,8 @@ class OrderService(
     private val history: OrderHistory,
     private val refunds: Refunds,
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
     @Transactional
     fun place(user: User, address: String, comment: String?, idempotencyKey: String?): PlacedOrder {
         carts.lock(user.id)
@@ -55,6 +58,7 @@ class OrderService(
             if (previous.requestHash != requestHash) {
                 throw unprocessable("IDEMPOTENCY_KEY_REUSED", "Этот Idempotency-Key уже использован с другим запросом")
             }
+            log.info("Повтор оформления, возвращаем прежний заказ order={}", previous.orderId)
             return PlacedOrder(details(checkNotNull(orders.find(previous.orderId))), replayed = true)
         }
 
@@ -78,6 +82,7 @@ class OrderService(
         val order = checkNotNull(orders.find(orderId))
         events.statusChanged(order)
         history.add(orderId, order.status)
+        log.info("Заказ создан order={} status={} total={} user={}", orderId, order.status, order.total, user.id)
         recordEvidence(items, coupon, totals, repeatedKey = previous != null)
         return PlacedOrder(details(order), replayed = false)
     }
@@ -96,13 +101,17 @@ class OrderService(
     }
 
     fun list(user: User, status: OrderStatus?, page: Int, size: Int): PageResponse<Order> =
-        orders.findByUser(user.id, status, page, size)
+        orders.search(user.id, status, page, size)
+
+    /** Заказы всех покупателей. Доступ проверяет SecurityConfig. */
+    fun listAll(status: OrderStatus?, page: Int, size: Int): PageResponse<Order> = orders.search(null, status, page, size)
 
     @Transactional
     fun pay(user: User, orderId: Long, cardNumber: String): OrderDetails {
         val order = ownForUpdate(user, orderId)
         if (order.status != OrderStatus.NEW) throw invalidTransition(order.status, OrderStatus.PAID)
         if (cardNumber != ACCEPTED_CARD) {
+            log.info("Банк отклонил оплату order={}", orderId)
             events.paymentDeclined(order)
             throw ApiException(HttpStatus.PAYMENT_REQUIRED, "PAYMENT_DECLINED", "Банк отклонил оплату")
         }
@@ -157,6 +166,7 @@ class OrderService(
     private fun changeStatus(order: Order, status: OrderStatus, visibleInStream: Boolean = true): OrderDetails {
         orders.setStatus(order.id, status)
         if (visibleInStream) history.add(order.id, status)
+        log.info("Статус заказа изменён order={} {} -> {}", order.id, order.status, status)
         val changed = order.copy(status = status)
         events.statusChanged(changed)
         return details(changed)

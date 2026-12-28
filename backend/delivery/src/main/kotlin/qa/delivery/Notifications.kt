@@ -1,6 +1,7 @@
 package qa.delivery
 
 import io.swagger.v3.oas.annotations.tags.Tag
+import org.slf4j.LoggerFactory
 import org.springframework.amqp.core.Message
 import org.springframework.amqp.rabbit.annotation.RabbitListener
 import org.springframework.jdbc.core.simple.JdbcClient
@@ -11,6 +12,7 @@ import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
+import qa.lab.core.Correlation
 import qa.lab.core.EvidenceType
 import qa.lab.core.LabBus
 import qa.lab.core.MessageHeaders
@@ -108,9 +110,15 @@ class NotificationListener(
     private val lab: LabBus,
     private val guard: WorldGuard,
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
     @RabbitListener(queues = [Rabbit.EMAIL_QUEUE, Rabbit.SMS_QUEUE], concurrency = "1")
     @Transactional
     fun receive(message: Message) {
+        Correlation.with(message.correlationId()) { handle(message) }
+    }
+
+    private fun handle(message: Message) {
         if (!guard.enter(message.world())) return
         val notification = parse(message)
             ?: return rabbit.deadLetter(
@@ -119,8 +127,13 @@ class NotificationListener(
         if (notifications.isSent(notification.notificationId!!) && !lab.isFaultOn(MessagingFaults.NOTIFY_DUPLICATE)) return
 
         val attempt = ((message.messageProperties.headers[MessageHeaders.ATTEMPT] as? Number)?.toInt() ?: 0) + 1
+        val delivered = gateway.deliver(notification, attempt)
+        log.info(
+            "Уведомление {} channel={} order={} message={} попытка={}",
+            if (delivered) "отправлено" else "не принято шлюзом", notification.channel, notification.orderId, notification.notificationId, attempt,
+        )
         when {
-            gateway.deliver(notification, attempt) -> notifications.save(notification, attempt)
+            delivered -> notifications.save(notification, attempt)
             attempt < MAX_ATTEMPTS -> {
                 message.messageProperties.setHeader(MessageHeaders.ATTEMPT, attempt)
                 rabbit.forward(Rabbit.RETRY_EXCHANGE, message)

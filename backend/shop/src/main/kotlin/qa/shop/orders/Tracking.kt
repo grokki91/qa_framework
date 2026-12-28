@@ -16,6 +16,7 @@ import org.springframework.web.client.HttpClientErrorException
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.RestClientException
 import org.springframework.web.client.body
+import qa.lab.core.Correlation
 import qa.lab.core.FlagName
 import qa.lab.core.LabBus
 import qa.lab.core.ResilienceFaults
@@ -56,7 +57,9 @@ class DeliveryClient(private val properties: ShopProperties, private val lab: La
         // Дефект: таймаут не задан, и магазин ждёт столько же, сколько молчит доставка
         val http = if (lab.isFaultOn(ResilienceFaults.NO_TIMEOUT)) patient else client
         val answer = try {
-            http.get().uri("/api/v1/deliveries/{id}", orderId).retrieve().body<Answer>()
+            http.get().uri("/api/v1/deliveries/{id}", orderId)
+                .headers { headers -> Correlation.current()?.let { headers.set(Correlation.HTTP_HEADER, it) } }
+                .retrieve().body<Answer>()
         } catch (_: HttpClientErrorException.NotFound) {
             null
         }

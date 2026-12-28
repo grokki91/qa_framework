@@ -1,0 +1,69 @@
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    ''      '';
+}
+
+server {
+    listen 80;
+    root /usr/share/nginx/html;
+
+    # Адрес сервиса узнаётся при каждом запросе: после пересборки контейнера IP меняется
+    resolver 127.0.0.11 valid=5s;
+    set $shop http://shop:8080;
+    set $delivery http://delivery:8082;
+
+    # Размер файла проверяет магазин: отказ должен прийти от него, а не от nginx
+    client_max_body_size 20m;
+
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header Connection $connection_upgrade;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_read_timeout 60s;
+
+    # Служебный вход тренажёра наружу не отдаём
+    location /internal { return 404; }
+
+    location ~ ^/api/v1/(deliveries|notifications|courier)(/|$) {
+        proxy_pass $delivery;
+    }
+
+    # SSE: событие уходит в браузер сразу, а тихий поток не закрывается по таймауту
+    location ~ ^/api/v1/orders/[^/]+/events$ {
+        proxy_pass $shop;
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 1h;
+    }
+
+    location /api/ {
+        proxy_pass $shop;
+    }
+
+    location = /chat {
+        proxy_pass $shop;
+        # Браузер не умеет добавлять заголовки к WebSocket, поэтому номер действия приходит в адресе
+        proxy_set_header Host $http_host;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header X-Correlation-Id $arg_cid;
+        proxy_read_timeout 1h;
+        proxy_send_timeout 1h;
+    }
+
+    # Адреса консолей для ссылок в интерфейсе: порты меняются через .env
+    location = /config.json {
+        default_type application/json;
+        add_header Cache-Control "no-store";
+        return 200 '{"kafkaConsole":"http://localhost:${KAFKA_CONSOLE_PORT}","rabbitConsole":"http://localhost:${RABBIT_CONSOLE_PORT}","trainer":"http://localhost:${WEB_PORT}"}';
+    }
+
+    location /assets/ {
+        add_header Cache-Control "public, max-age=31536000, immutable";
+    }
+
+    location / {
+        add_header Cache-Control "no-cache";
+        try_files $uri /index.html;
+    }
+}

@@ -2,6 +2,7 @@ package qa.delivery
 
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.clients.producer.ProducerRecord
+import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
 import org.springframework.jdbc.core.simple.JdbcClient
@@ -15,9 +16,11 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.server.ResponseStatusException
 import io.swagger.v3.oas.annotations.tags.Tag
+import qa.lab.core.Correlation
 import qa.lab.core.EvidenceType
 import qa.lab.core.LabBus
 import qa.lab.core.MessageHeaders
@@ -27,7 +30,10 @@ import qa.lab.core.RealtimeFaults
 import qa.lab.core.ResilienceFaults
 import qa.lab.core.Topics
 import qa.lab.core.WorldGuard
+import qa.lab.core.correlationId
+import qa.lab.core.list
 import qa.lab.core.oneOrNull
+import qa.lab.core.withCorrelation
 import tools.jackson.core.JacksonException
 import tools.jackson.databind.ObjectMapper
 import java.math.BigDecimal
@@ -63,6 +69,10 @@ class DeliveryRepository(private val jdbc: JdbcClient) {
     fun find(orderId: Long): Delivery? =
         jdbc.sql("SELECT * FROM deliveries WHERE order_id = :id").param("id", orderId).oneOrNull<Delivery>()
 
+    fun findByStatus(status: DeliveryStatus?): List<Delivery> =
+        jdbc.sql("SELECT * FROM deliveries WHERE :status::text IS NULL OR status = :status ORDER BY updated_at DESC, order_id DESC LIMIT 200")
+            .param("status", status?.name).list<Delivery>()
+
     fun findByTask(taskId: UUID): Delivery? =
         jdbc.sql("SELECT * FROM deliveries WHERE task_id = :id").param("id", taskId).oneOrNull<Delivery>()
 
@@ -97,9 +107,15 @@ class OrderEventsListener(
     private val lab: LabBus,
     private val guard: WorldGuard,
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
     @KafkaListener(topics = [Topics.ORDERS], groupId = "delivery")
     @Transactional
     fun receive(record: ConsumerRecord<String, String?>) {
+        Correlation.with(record.correlationId()) { handle(record) }
+    }
+
+    private fun handle(record: ConsumerRecord<String, String?>) {
         if (!guard.enter(record.timestamp())) return
         val event: OrderEvent
         val status: DeliveryStatus
@@ -109,6 +125,10 @@ class OrderEventsListener(
         } catch (_: JacksonException) {
             return sendToDeadLetters(record, "Событие не читается")
         }
+        log.info(
+            "Kafka: получено {} из {} order={} sequence={} partition={} offset={}",
+            event.eventType, record.topic(), event.order.id, event.sequence, record.partition(), record.offset(),
+        )
 
         if (!deliveries.markProcessed(event.eventId)) {
             // Дефект: повтор события снова отправляет курьера
@@ -126,6 +146,7 @@ class OrderEventsListener(
         }
 
         deliveries.save(event.order.id, status, event.order.address, event.sequence)
+        log.info("Статус доставки изменён order={} {} -> {}", event.order.id, current?.status, status)
         if (status == DeliveryStatus.IN_TRANSIT) sendCourier(event, event.eventId)
         notifications.orderChanged(event)
     }
@@ -157,7 +178,8 @@ class OrderEventsListener(
         copy.headers()
             .add(MessageHeaders.ERROR_CODE, "MALFORMED_MESSAGE".toByteArray())
             .add(MessageHeaders.ERROR_MESSAGE, reason.toByteArray())
-        kafka.send(copy).get(10, TimeUnit.SECONDS)
+        kafka.send(copy.withCorrelation()).get(10, TimeUnit.SECONDS)
+        log.info("Kafka: событие отправлено в {} причина: {}", Topics.ORDERS_DLT, reason)
     }
 
     private fun recordAfterCommit(type: String) {
@@ -181,6 +203,10 @@ data class DeliveryResponse(
 @RequestMapping("/api/v1/deliveries")
 @Tag(name = "Доставки")
 class DeliveryController(private val deliveries: DeliveryRepository, private val lab: LabBus) {
+
+    @GetMapping
+    fun search(@RequestParam(required = false) status: DeliveryStatus?): List<DeliveryResponse> =
+        deliveries.findByStatus(status).map(::DeliveryResponse)
 
     @GetMapping("/{orderId}")
     fun get(@PathVariable orderId: Long): ResponseEntity<DeliveryResponse> {

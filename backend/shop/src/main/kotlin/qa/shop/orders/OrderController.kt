@@ -73,6 +73,9 @@ data class OrderResponse(
 
 data class OrderSummaryResponse(val id: Long, val status: OrderStatus, val total: BigDecimal, val createdAt: OffsetDateTime)
 
+fun PageResponse<Order>.summaries(): PageResponse<OrderSummaryResponse> =
+    PageResponse(content.map { OrderSummaryResponse(it.id, it.status, it.total, it.createdAt) }, page, size, totalElements, totalPages)
+
 @RestController
 @RequestMapping("/api/v1/orders")
 @Tag(name = "Заказы")
@@ -103,13 +106,7 @@ class OrderController(private val service: OrderService) {
         @Min(value = 1, message = "Размер страницы — от 1 до 100")
         @Max(value = 100, message = "Размер страницы — от 1 до 100")
         size: Int,
-    ): PageResponse<OrderSummaryResponse> {
-        val result = service.list(user, status, page, size)
-        return PageResponse(
-            result.content.map { OrderSummaryResponse(it.id, it.status, it.total, it.createdAt) },
-            result.page, result.size, result.totalElements, result.totalPages,
-        )
-    }
+    ): PageResponse<OrderSummaryResponse> = service.list(user, status, page, size).summaries()
 
     @GetMapping("/{id}")
     fun get(@AuthenticationPrincipal user: User, @PathVariable id: Long) = OrderResponse(service.get(user, id))

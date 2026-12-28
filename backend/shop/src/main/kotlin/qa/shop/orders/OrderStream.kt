@@ -92,6 +92,7 @@ class OrderStreams(private val history: OrderHistory) {
         emitter.onError { subscribers -= subscriber }
         subscriber.send(backlog)
         if (backlog.any { it.orderId == orderId && it.isFinal }) emitter.complete() else subscribers += subscriber
+        log.info("Поток SSE открыт order={}, отправлено событий: {}", orderId, backlog.size)
         return emitter
     }
 

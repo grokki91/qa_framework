@@ -13,8 +13,10 @@ import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan
 import org.springframework.boot.runApplication
+import org.springframework.boot.web.servlet.FilterRegistrationBean
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.core.Ordered
 import org.springframework.data.redis.core.StringRedisTemplate
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.kafka.config.TopicBuilder
@@ -23,6 +25,7 @@ import org.springframework.kafka.listener.DefaultErrorHandler
 import org.springframework.util.backoff.FixedBackOff
 import qa.lab.core.LabBus
 import qa.lab.core.Rabbit
+import qa.lab.core.RequestLog
 import qa.lab.core.TopicCleaner
 import qa.lab.core.Topics
 import qa.lab.core.WorldGuard
@@ -44,6 +47,9 @@ class InfrastructureConfig {
 
     @Bean
     fun labBus(redis: StringRedisTemplate) = LabBus(redis)
+
+    @Bean
+    fun requestLog() = FilterRegistrationBean(RequestLog()).apply { order = Ordered.HIGHEST_PRECEDENCE + 1 }
 
     @Bean
     fun worldGuard(jdbc: JdbcClient, bus: LabBus) = WorldGuard(jdbc, bus, "delivery")

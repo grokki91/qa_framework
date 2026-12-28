@@ -13,8 +13,11 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
+import org.junit.jupiter.api.extension.ExtendWith
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.kafka.autoconfigure.KafkaConnectionDetails
+import org.springframework.boot.test.system.CapturedOutput
+import org.springframework.boot.test.system.OutputCaptureExtension
 import org.springframework.kafka.core.KafkaTemplate
 import qa.lab.core.EvidenceType
 import qa.lab.core.FlagName
@@ -212,6 +215,41 @@ class MessagingTest : ShopTestBase() {
     private fun deadLetters(count: Int) = readUntil(Topics.SUPPLIES_DLT, count) { true }
 
     private fun value(record: ConsumerRecord<String, String>): JsonNode = json.readTree(record.value())
+
+    @Test
+    @ExtendWith(OutputCaptureExtension::class)
+    fun `номер действия доходит до Kafka, а в логах есть путь и нет секретов`(output: CapturedOutput) {
+        val session = api.login("buyer@qa.local").ok().body
+        val me = api.withToken(session["accessToken"].stringValue())
+        me.addToCart(3).ok()
+        val action = "act-${UUID.randomUUID()}"
+        val id = me.post("/api/v1/orders", mapOf("address" to "Москва"), mapOf("X-Correlation-Id" to action)).ok(201).body["id"].longValue()
+        me.pay(id).ok()
+
+        val events = orderEvents(id, 2)
+        assertThat(events[0].header("x-correlation-id")).isEqualTo(action)
+        assertThat(events[1].header("x-correlation-id")).isNotBlank().isNotEqualTo(action)
+        assertThat(json.readTree(events[0].value()).propertyNames()).doesNotContain("correlationId")
+
+        await().atMost(WAIT).untilAsserted {
+            assertThat(output.out.lines().filter { action in it }.joinToString("\n"))
+                .contains("Заказ создан order=$id", "HTTP POST /api/v1/orders -> 201", "Kafka: отправлено order.created")
+        }
+        assertThat(output.out).contains("Статус заказа изменён order=$id NEW -> PAID").doesNotContain(
+            "Password1", "4242424242424242", session["accessToken"].stringValue(), session["refreshToken"].stringValue(),
+        )
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension::class)
+    fun `номер из события доставки продолжается в событии магазина`(output: CapturedOutput) {
+        val event = ProducerRecord(Topics.DELIVERY_EVENTS, "3", """{"eventId":"${UUID.randomUUID()}","eventType":"delivery.completed","orderId":3}""")
+        event.headers().add("x-correlation-id", "courier-1".toByteArray())
+        kafka.send(event).get(5, TimeUnit.SECONDS)
+        assertThat(orderEvents(3, 1).single().header("x-correlation-id")).isEqualTo("courier-1")
+        assertThat(output.out.lines().filter { "courier-1" in it }.joinToString("\n"))
+            .contains("Kafka: получено delivery.completed", "Статус заказа изменён order=3 SHIPPED -> DELIVERED")
+    }
 
     private fun readUntil(topic: String, count: Int, filter: (ConsumerRecord<String, String>) -> Boolean): List<ConsumerRecord<String, String>> {
         var found = emptyList<ConsumerRecord<String, String>>()

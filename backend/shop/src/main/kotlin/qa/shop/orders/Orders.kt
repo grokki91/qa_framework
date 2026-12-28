@@ -96,12 +96,13 @@ class OrderRepository(private val jdbc: JdbcClient) {
             """
         ).param("id", orderId).list<OrderItem>()
 
-    fun findByUser(userId: UUID, status: OrderStatus?, page: Int, size: Int): PageResponse<Order> {
-        val where = "user_id = :userId" + if (status != null) " AND status = :status" else ""
+    /** @param userId null — заказы всех покупателей */
+    fun search(userId: UUID?, status: OrderStatus?, page: Int, size: Int): PageResponse<Order> {
         val params = buildMap {
-            put("userId", userId)
+            if (userId != null) put("userId", userId)
             if (status != null) put("status", status.name)
         }
+        val where = listOfNotNull("TRUE", userId?.let { "user_id = :userId" }, status?.let { "status = :status" }).joinToString(" AND ")
         val total = jdbc.sql("SELECT count(*) FROM orders WHERE $where").params(params).one<Long>()
         val content = jdbc.sql("SELECT * FROM orders WHERE $where ORDER BY id DESC LIMIT :limit OFFSET :offset")
             .params(params).param("limit", size).param("offset", page.toLong() * size)

@@ -34,6 +34,14 @@ spring:
     problemdetails:
       enabled: true
 
+logging:
+  pattern:
+    # Сквозной номер действия есть в каждой строке: см. Correlation
+    correlation: "[%X{correlationId:-}] "
+  level:
+    # Клиент Kafka подробно описывает себя при каждом подключении и заслоняет события заказа
+    org.apache.kafka: warn
+
 server:
   port: ${PORT:8082}
   forward-headers-strategy: framework

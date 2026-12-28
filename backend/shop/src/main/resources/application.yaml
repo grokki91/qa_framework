@@ -54,6 +54,14 @@ spring:
         # Зависшая отправка в Kafka не должна задерживать резервы и потоки остатков
         size: 4
 
+logging:
+  pattern:
+    # Сквозной номер действия есть в каждой строке: см. Correlation
+    correlation: "[%X{correlationId:-}] "
+  level:
+    # Клиент Kafka подробно описывает себя при каждом подключении и заслоняет события заказа
+    org.apache.kafka: warn
+
 server:
   port: ${PORT:8080}
   forward-headers-strategy: framework

@@ -237,6 +237,15 @@ class ShopContractTest : ShopTestBase() {
     }
 
     @Test
+    fun `номер действия возвращается в ответе, а негодный заменяется новым`() {
+        fun echo(id: String) = api.send("GET", "/api/v1/products/1", headers = mapOf("X-Correlation-Id" to id)).header("X-Correlation-Id")
+        assertThat(echo("my-action.1")).isEqualTo("my-action.1")
+        assertThat(echo("две строки".let(::q))).isNotBlank().doesNotContain("%")
+        assertThat(echo("a".repeat(65))).hasSize(36)
+        assertThat(api.get("/api/v1/orders").header("X-Correlation-Id")).describedAs("отказ 401").hasSize(36)
+    }
+
+    @Test
     fun `описание API доступно и не выдаёт секретов тренажёра`() {
         val docs = api.get("/v3/api-docs").ok().text
         assertThat(docs).contains("/api/v1/orders").doesNotContain("/internal/lab", "roleSelfAssigned")

@@ -1,5 +1,6 @@
 package qa.delivery
 
+import org.apache.kafka.clients.producer.ProducerRecord
 import org.assertj.core.api.Assertions.assertThat
 import org.assertj.core.api.Assertions.assertThatThrownBy
 import org.awaitility.Awaitility.await
@@ -8,12 +9,15 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
+import org.junit.jupiter.api.extension.ExtendWith
 import org.springframework.amqp.AmqpConnectException
 import org.springframework.amqp.core.Message
 import org.springframework.amqp.rabbit.core.RabbitTemplate
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.context.TestConfiguration
+import org.springframework.boot.test.system.CapturedOutput
+import org.springframework.boot.test.system.OutputCaptureExtension
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
@@ -33,6 +37,7 @@ import qa.lab.core.Rabbit
 import qa.lab.core.RealtimeFaults
 import qa.lab.core.ResilienceFaults
 import qa.lab.core.Topics
+import qa.lab.core.withCorrelation
 import tools.jackson.module.kotlin.jacksonObjectMapper
 import java.time.Duration
 import java.net.ConnectException
@@ -256,6 +261,24 @@ class DeliveryTest {
     }
 
     @Test
+    @ExtendWith(OutputCaptureExtension::class)
+    fun `номер действия проходит через RabbitMQ, повторы и недоставленные`(output: CapturedOutput) {
+        order("order.shipped", 4, correlationId = "ship-1")
+        val task = receive(Rabbit.TASKS_QUEUE)
+        assertThat(task.messageProperties.headers["x-correlation-id"]).isEqualTo("ship-1")
+        assertThat(json.readTree(task.body).propertyNames()).containsExactlyInAnyOrder("taskId", "orderId", "address")
+        awaitThat {
+            assertThat(output.out.lines().filter { "[ship-1]" in it }.joinToString("\n")).contains(
+                "Kafka: получено order.shipped", "Статус доставки изменён order=77 null -> IN_TRANSIT",
+                "RabbitMQ: отправлено в обменник courier ключ=task", "Уведомление отправлено channel=sms order=77",
+            )
+        }
+
+        order("order.paid", 5, correlationId = "bounce-1", email = "x@bounce.qa.local")
+        assertThat(receive(Rabbit.NOTIFICATIONS_DLQ).messageProperties.headers["x-correlation-id"]).isEqualTo("bounce-1")
+    }
+
+    @Test
     fun `дефекты оставляют следы`() {
         lab.setActiveFaults(setOf(MessagingFaults.STALE_EVENT, MessagingFaults.NOTIFY_NO_DEAD_LETTER))
         order("order.shipped", 4)
@@ -272,16 +295,19 @@ class DeliveryTest {
 
     // --- помощники ---
 
-    private fun order(type: String, sequence: Int, eventId: UUID = UUID.randomUUID(), id: Long = ORDER, address: String = "Москва") {
+    private fun order(
+        type: String, sequence: Int, eventId: UUID = UUID.randomUUID(), id: Long = ORDER, address: String = "Москва",
+        correlationId: String? = null, email: String = "a@qa.local",
+    ) {
         val event = mapOf(
             "eventId" to eventId, "eventType" to type, "sequence" to sequence, "schemaVersion" to 1,
             "order" to mapOf(
                 "id" to id, "total" to "100.50".toBigDecimal(), "address" to address,
-                "customerEmail" to "a@qa.local", "customerPhone" to "+79000000001",
+                "customerEmail" to email, "customerPhone" to "+79000000001",
             ),
         )
         // Один ключ — одна партиция: маркер гарантированно обрабатывается после проверяемых событий
-        kafka.send(Topics.ORDERS, "$ORDER", json.writeValueAsString(event)).get(5, TimeUnit.SECONDS)
+        kafka.send(ProducerRecord(Topics.ORDERS, "$ORDER", json.writeValueAsString(event)).withCorrelation(correlationId)).get(5, TimeUnit.SECONDS)
     }
 
     private fun marker() {

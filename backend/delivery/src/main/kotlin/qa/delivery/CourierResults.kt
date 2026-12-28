@@ -4,6 +4,8 @@ import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
 import jakarta.validation.constraints.NotBlank
 import jakarta.validation.constraints.NotNull
+import org.apache.kafka.clients.producer.ProducerRecord
+import org.slf4j.LoggerFactory
 import org.springframework.amqp.AmqpException
 import org.springframework.amqp.core.Message
 import org.springframework.amqp.rabbit.annotation.RabbitListener
@@ -17,11 +19,13 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.server.ResponseStatusException
+import qa.lab.core.Correlation
 import qa.lab.core.LabBus
 import qa.lab.core.MessagingFaults
 import qa.lab.core.Rabbit
 import qa.lab.core.Topics
 import qa.lab.core.WorldGuard
+import qa.lab.core.withCorrelation
 import tools.jackson.core.JacksonException
 import tools.jackson.databind.ObjectMapper
 import java.util.UUID
@@ -40,11 +44,17 @@ class CourierResults(
     private val lab: LabBus,
     private val guard: WorldGuard,
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
     private data class Result(val taskId: UUID?, val status: String?, val orderId: Long?)
 
     @RabbitListener(queues = [Rabbit.RESULTS_QUEUE])
     @Transactional
     fun receive(message: Message) {
+        Correlation.with(message.correlationId()) { handle(message) }
+    }
+
+    private fun handle(message: Message) {
         if (!guard.enter(message.world())) return
         val result = try {
             mapper.readValue(message.body, Result::class.java)
@@ -59,9 +69,12 @@ class CourierResults(
             // Дефект: если задачи нет, сервис верит номеру заказа из сообщения
             ?: result.orderId?.takeIf { lab.isFaultOn(MessagingFaults.COURIER_TRUSTED) }
             ?: return rabbit.deadLetter(Rabbit.RESULTS_DLQ, message, "UNKNOWN_TASK", "Нет задачи ${result.taskId}")
+        log.info("RabbitMQ: получен ответ курьера order={} task={}", orderId, result.taskId)
 
         val event = DeliveryEvent(UUID.randomUUID(), "delivery.completed", orderId)
-        kafka.send(Topics.DELIVERY_EVENTS, orderId.toString(), mapper.writeValueAsString(event)).get(10, TimeUnit.SECONDS)
+        val record = ProducerRecord(Topics.DELIVERY_EVENTS, orderId.toString(), mapper.writeValueAsString(event)).withCorrelation()
+        val place = kafka.send(record).get(10, TimeUnit.SECONDS).recordMetadata
+        log.info("Kafka: отправлено {} в {} order={} offset={}", event.eventType, place.topic(), orderId, place.offset())
     }
 }
 

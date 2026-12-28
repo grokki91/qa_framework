@@ -1,6 +1,7 @@
 package qa.shop.messaging
 
 import org.apache.kafka.clients.producer.ProducerRecord
+import org.apache.kafka.clients.producer.RecordMetadata
 import org.slf4j.LoggerFactory
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.kafka.core.KafkaTemplate
@@ -11,6 +12,7 @@ import org.springframework.transaction.PlatformTransactionManager
 import org.springframework.transaction.TransactionDefinition
 import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionTemplate
+import qa.lab.core.Correlation
 import qa.lab.core.EvidenceType
 import qa.lab.core.FlagName
 import qa.lab.core.LabBus
@@ -20,6 +22,7 @@ import qa.lab.core.ResilienceFaults
 import qa.lab.core.Topics
 import qa.lab.core.list
 import qa.lab.core.one
+import qa.lab.core.withCorrelation
 import qa.shop.config.recordAfterCommit
 import qa.shop.orders.Order
 import qa.shop.orders.OrderStatus
@@ -88,12 +91,13 @@ class OrderEvents(
         )
         jdbc.sql(
             """
-            INSERT INTO outbox (order_id, sequence, event_id, event_type, payload, debug)
-            VALUES (:orderId, :sequence, :eventId, :type, :payload, :debug)
+            INSERT INTO outbox (order_id, sequence, event_id, event_type, payload, debug, correlation_id)
+            VALUES (:orderId, :sequence, :eventId, :type, :payload, :debug, :correlationId)
             """
         )
             .param("orderId", order.id).param("sequence", sequence).param("eventId", event.eventId)
             .param("type", event.eventType).param("payload", payload(event)).param("debug", debug)
+            .param("correlationId", Correlation.current())
             .update()
     }
 
@@ -120,6 +124,7 @@ class OutboxPublisher(private val jdbc: JdbcClient, private val kafka: KafkaTemp
 
     private data class Row(
         val id: Long, val orderId: Long, val sequence: Int, val eventId: UUID, val eventType: String, val payload: String, val debug: String?,
+        val correlationId: String?,
     )
 
     @Scheduled(fixedDelayString = "\${shop.outbox.interval}")
@@ -129,7 +134,7 @@ class OutboxPublisher(private val jdbc: JdbcClient, private val kafka: KafkaTemp
         if (rows.isEmpty()) return
 
         try {
-            rows.map { kafka.send(record(it)) }.forEach { it.get(10, TimeUnit.SECONDS) }
+            rows.map { it to kafka.send(record(it)) }.forEach { (row, sending) -> logSent(row, sending.get(10, TimeUnit.SECONDS).recordMetadata) }
         } catch (e: Exception) {
             // Дефект: ошибка отправки записана в журнал, а события всё равно удаляются
             if (!lab.isFaultOn(ResilienceFaults.EVENT_LOST)) throw e
@@ -149,7 +154,14 @@ class OutboxPublisher(private val jdbc: JdbcClient, private val kafka: KafkaTemp
             }
         record.headers().add(MessageHeaders.EVENT_TYPE, row.eventType.toByteArray())
         row.debug?.let { record.headers().add("debug-trace", it.toByteArray()) }
-        return record
+        return record.withCorrelation(row.correlationId)
+    }
+
+    private fun logSent(row: Row, place: RecordMetadata) = Correlation.with(row.correlationId) {
+        log.info(
+            "Kafka: отправлено {} в {} order={} sequence={} partition={} offset={}",
+            row.eventType, place.topic(), row.orderId, row.sequence, place.partition(), place.offset(),
+        )
     }
 
     private companion object {

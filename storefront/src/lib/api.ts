@@ -134,7 +134,7 @@ export const api = {
       session.end('logout')
     }
   },
-  me: () => get<User>('/users/me'),
+  me: async (background = false) => (await http<User>('GET', '/users/me', { background })).data,
 
   products: (params: { q?: string; category?: string; minPrice?: string; maxPrice?: string; sort?: string; page?: number; size?: number }) =>
     get<Page<Product>>(`/products${query(params)}`),

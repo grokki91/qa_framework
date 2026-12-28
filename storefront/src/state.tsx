@@ -47,7 +47,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!session.get()) return
     try {
       const before = known.current
-      const me = await api.me()
+      const me = await api.me(true)
       if (before && before.id === me.id && before.createdAt !== me.createdAt) {
         notify('Данные стенда сбросили. Всё на экране загружено заново.')
         setEpoch(n => n + 1)

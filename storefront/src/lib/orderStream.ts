@@ -1,5 +1,6 @@
 import type { OrderStatus } from './api'
 import { ApiError, http } from './http'
+import { journal } from './journal'
 import { SseParser } from './sse'
 
 export interface StatusEvent {
@@ -63,6 +64,7 @@ export function openOrderStream(orderId: string, handlers: Handlers): () => void
         if (done) return true
         alive()
         for (const event of parser.push(value)) {
+          journal.event('SSE', 'in', `${event.event}, id ${event.id ?? 'нет'}`, event.data)
           if (event.id !== null) lastId = event.id
           if (event.event === 'status') handlers.onEvent({ ...JSON.parse(event.data), id: event.id })
         }

@@ -12,6 +12,7 @@ export function ErrorNote({ error, onRetry }: { error: unknown; onRetry?: () => 
         <ul>{known.fields.map((f, i) => <li key={i}>{f.field}: {f.message}</li>)}</ul>
       )}
       {known && <p className="code-line" data-testid="error-code">{known.status > 0 && `${known.status} `}{known.code}</p>}
+      {known?.correlationId && <p className="code-line" title="Correlation id: по нему ошибку находят в логах">id {known.correlationId}</p>}
       {onRetry && <button type="button" className="button small" data-testid="retry" onClick={onRetry}>Повторить</button>}
     </div>
   )

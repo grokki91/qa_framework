@@ -249,7 +249,43 @@ th { color: var(--soft); font-weight: 520; font-size: 0.9rem; }
 .deliveries { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; margin-top: 24px; }
 .deliveries .button { justify-self: start; }
 
+/* Под капотом */
+.hood-toggle { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border: 0; border-radius: 12px; background: none; color: var(--soft); cursor: pointer; }
+.hood-toggle:hover { background: var(--ground); }
+.hood-toggle[aria-pressed='true'] { background: var(--ink); color: #fff; }
 .page { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+.with-hood { padding-right: 440px; }
+.hood { position: fixed; inset: 0 0 0 auto; z-index: 7; display: flex; flex-direction: column; gap: 14px; width: 440px; padding: 16px 18px; background: #111a16; color: #dfe9e3; font-size: 0.9rem; }
+.hood h2 { font-size: 1.1rem; }
+.hood h3 { margin: 12px 0 6px; font-size: 0.88rem; }
+.hood .soft, .hood time { color: #93a59b; }
+.hood a, .hood .link { color: #7fdcae; }
+.hood .button { background: none; border-color: #3a4a42; color: inherit; }
+.hood .tabs { background: #1d2923; }
+.hood .tabs button { color: #a9b9b0; font-size: 0.88rem; }
+.hood .tabs [aria-pressed='true'] { background: #34463d; color: #fff; }
+.hood :focus-visible { outline-color: #7fdcae; }
+.hood-head { display: flex; justify-content: space-between; align-items: center; }
+.hood-body { flex: 1; overflow-y: auto; min-height: 0; }
+.hood-clear { align-self: flex-start; }
+.record { border-bottom: 1px solid #26342d; padding: 8px 0; }
+.record-line { display: flex; gap: 10px; align-items: baseline; font: 500 0.82rem/1.45 var(--mono); }
+summary.record-line { cursor: pointer; list-style: none; }
+.record-line > :nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.record-line time { white-space: nowrap; }
+.record-kind { min-width: 46px; color: #93a59b; }
+.record-good { color: #7fdcae; }
+.record-bad { color: #ffa294; }
+.hood pre { max-height: 300px; overflow: auto; margin-top: 6px; padding: 10px 12px; border-radius: 8px; background: #0a110e; white-space: pre-wrap; }
+.copyable { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; align-items: center; margin-top: 8px; }
+.copyable > .soft { grid-column: 1 / -1; font-size: 0.82rem; }
+.copyable code { padding: 7px 10px; border-radius: 8px; background: #0a110e; }
+.hood-links { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; }
+
+@media (max-width: 1100px) {
+  .with-hood { padding-right: 0; }
+  .hood { width: min(440px, 100%); box-shadow: 0 0 40px rgb(0 0 0 / 0.35); }
+}
 
 @media (max-width: 960px) {
   .with-side { grid-template-columns: minmax(0, 1fr); }

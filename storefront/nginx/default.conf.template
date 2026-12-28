@@ -42,6 +42,11 @@ server {
 
     location = /chat {
         proxy_pass $shop;
+        # Браузер не умеет добавлять заголовки к WebSocket, поэтому номер действия приходит в адресе
+        proxy_set_header Host $http_host;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header X-Correlation-Id $arg_cid;
         proxy_read_timeout 1h;
         proxy_send_timeout 1h;
     }

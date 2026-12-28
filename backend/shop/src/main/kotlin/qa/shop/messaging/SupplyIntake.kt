@@ -2,18 +2,22 @@ package qa.shop.messaging
 
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.clients.producer.ProducerRecord
+import org.slf4j.LoggerFactory
 import org.springframework.jdbc.core.simple.JdbcClient
 import org.springframework.kafka.annotation.KafkaListener
 import org.springframework.kafka.core.KafkaTemplate
 import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
+import qa.lab.core.Correlation
 import qa.lab.core.EvidenceType
 import qa.lab.core.LabBus
 import qa.lab.core.MessageHeaders
 import qa.lab.core.MessagingFaults
 import qa.lab.core.Topics
 import qa.lab.core.WorldGuard
+import qa.lab.core.correlationId
 import qa.lab.core.one
+import qa.lab.core.withCorrelation
 import qa.shop.config.recordAfterCommit
 import tools.jackson.core.JacksonException
 import tools.jackson.databind.JsonNode
@@ -33,13 +37,20 @@ class SupplyIntake(
 
     private class Rejected(val code: String, message: String) : Exception(message)
 
+    private val log = LoggerFactory.getLogger(javaClass)
+
     /** Сколько раз подряд не прочиталось одно и то же сообщение. */
     private var failures = 0
 
     @KafkaListener(topics = [Topics.SUPPLIES], groupId = "shop-supplies")
     @Transactional
     fun receive(record: ConsumerRecord<String, String?>) {
+        Correlation.with(record.correlationId()) { handle(record) }
+    }
+
+    private fun handle(record: ConsumerRecord<String, String?>) {
         if (!guard.enter(record.timestamp())) return
+        log.info("Kafka: получена поставка из {} offset={}", record.topic(), record.offset())
         try {
             val supply = parse(record.value())
             failures = 0
@@ -104,7 +115,8 @@ class SupplyIntake(
         copy.headers()
             .add(MessageHeaders.ERROR_CODE, reason.code.toByteArray())
             .add(MessageHeaders.ERROR_MESSAGE, reason.message.orEmpty().toByteArray())
-        kafka.send(copy).get(10, TimeUnit.SECONDS)
+        kafka.send(copy.withCorrelation()).get(10, TimeUnit.SECONDS)
+        log.info("Kafka: поставка отправлена в {} причина={}", Topics.SUPPLIES_DLT, reason.code)
     }
 
     private companion object {

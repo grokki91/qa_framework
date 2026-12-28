@@ -33,6 +33,9 @@ object MessageHeaders {
     const val ERROR_MESSAGE = "error-message"
     const val ATTEMPT = "x-attempt"
 
+    /** Сквозной номер действия, см. [Correlation]. */
+    const val CORRELATION_ID = "x-correlation-id"
+
     /** Начало занятия, в котором появилось сообщение RabbitMQ. Чужие сообщения приходят без него. */
     const val WORLD = "x-lab-world"
 }

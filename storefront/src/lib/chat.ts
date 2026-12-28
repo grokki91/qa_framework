@@ -1,4 +1,5 @@
 import { renew } from './http'
+import { journal } from './journal'
 import { session } from './session'
 
 export interface ChatMessage {
@@ -79,16 +80,22 @@ export class ChatConnection {
   private connect() {
     const token = session.get()?.accessToken
     if (!token || this.closed) return
-    const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/chat`)
+    // Свои заголовки WebSocket в браузере не отправить. Номер едет в адресе, а в заголовок его перекладывает nginx
+    const correlationId = crypto.randomUUID()
+    const socket = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/chat?cid=${correlationId}`)
     this.socket = socket
-    const send = (message: object) => socket.send(JSON.stringify(message))
-    socket.onopen = () => send({ type: 'auth', token })
+    socket.onopen = () => {
+      journal.event('WebSocket', 'state', `Соединение открыто, id ${correlationId}`)
+      this.write({ type: 'auth', token })
+    }
     socket.onmessage = event => {
       const reply = JSON.parse(event.data as string) as ServerReply
-      if (reply.type === 'ready') send({ type: 'join', orderId: this.orderId, ...(this.lastId > 0 && { after: this.lastId }) })
+      journal.event('WebSocket', 'in', reply.type, reply)
+      if (reply.type === 'ready') this.write({ type: 'join', orderId: this.orderId, ...(this.lastId > 0 && { after: this.lastId }) })
       else this.receive(reply)
     }
     socket.onclose = event => {
+      journal.event('WebSocket', 'state', `Соединение закрыто, код ${event.code}`)
       if (this.closed || socket !== this.socket) return
       void this.reconnect(event.code, token)
     }
@@ -142,7 +149,12 @@ export class ChatConnection {
   }
 
   private post(message: PendingMessage) {
-    this.socket?.send(JSON.stringify({ type: 'message', orderId: this.orderId, clientId: message.clientId, text: message.text }))
+    this.write({ type: 'message', orderId: this.orderId, clientId: message.clientId, text: message.text })
+  }
+
+  private write(message: { type: string } & Record<string, unknown>) {
+    this.socket?.send(JSON.stringify(message))
+    journal.event('WebSocket', 'out', message.type, message)
   }
 
   private update(changes: Partial<ChatView>) {

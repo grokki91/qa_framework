@@ -12,7 +12,7 @@ const roles: Record<string, string> = { CUSTOMER: 'Покупатель', SUPPOR
 export function ProfilePage() {
   const { setUser } = useStore()
   const navigate = useNavigate()
-  const me = useLoad(api.me, 'me')
+  const me = useLoad(() => api.me(), 'me')
   const { busy, error, run } = useAction()
   return (
     <>

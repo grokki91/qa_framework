@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { Icon } from './art'
+import { Hood } from './hood'
 import { useStore } from './state'
 import { Crash, Empty, Loading } from './ui'
 import { AdminPage } from './pages/AdminPage'
@@ -16,15 +17,19 @@ import { ProductPage } from './pages/ProductPage'
 import { ProfilePage } from './pages/ProfilePage'
 import { SupportOrderPage, SupportPage } from './pages/SupportPage'
 
+const HOOD = 'storefront.hood'
+
 export function App() {
   const { epoch, notice, notify } = useStore()
+  const [hood, setHood] = useState(() => localStorage.getItem(HOOD) === 'open')
+  useEffect(() => { localStorage.setItem(HOOD, hood ? 'open' : 'closed') }, [hood])
   const { pathname } = useLocation()
   // Фигурные скобки нужны: в новых браузерах scrollTo возвращает Promise, а React ждёт функцию очистки
   useEffect(() => { void window.scrollTo(0, 0) }, [pathname])
   return (
-    <div className="page">
+    <div className={hood ? 'page with-hood' : 'page'}>
       <a className="skip" href="#main">К содержанию</a>
-      <Header />
+      <Header hood={hood} onHood={() => setHood(open => !open)} />
       <main id="main">
         {notice && (
           <div className="note info notice" role="status" data-testid="notice">
@@ -53,6 +58,7 @@ export function App() {
         </Crash>
       </main>
       <Footer />
+      {hood && <Hood onClose={() => setHood(false)} />}
     </div>
   )
 }
@@ -66,7 +72,7 @@ export function SignedIn({ children }: { children: ReactNode }) {
   return children
 }
 
-function Header() {
+function Header({ hood, onHood }: { hood: boolean; onHood: () => void }) {
   const { user, cart } = useStore()
   const inCart = cart?.items.length ?? 0
   return (
@@ -74,6 +80,7 @@ function Header() {
       <div className="header-row">
         <Link to="/" className="brand" data-testid="nav-home"><img src="/favicon.svg" alt="" width="32" height="32" />Полигон</Link>
         <Search />
+        <button type="button" className="hood-toggle" aria-pressed={hood} aria-label="Под капотом" title="Под капотом" data-testid="hood-toggle" onClick={onHood}><Icon name="hood" /></button>
         <nav className="nav" aria-label="Основное меню">
           <NavLink to="/" end className="only-phone"><Icon name="catalog" />Каталог</NavLink>
           <NavLink to="/cart" data-testid="nav-cart" aria-label={inCart > 0 ? `Корзина, позиций: ${inCart}` : 'Корзина'}>

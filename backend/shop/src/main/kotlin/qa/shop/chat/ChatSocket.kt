@@ -12,6 +12,7 @@ import org.springframework.web.socket.config.annotation.WebSocketConfigurer
 import org.springframework.web.socket.config.annotation.WebSocketHandlerRegistry
 import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator
 import org.springframework.web.socket.handler.TextWebSocketHandler
+import qa.lab.core.Correlation
 import qa.lab.core.LabBus
 import qa.lab.core.RealtimeFaults
 import qa.shop.auth.TokenUsers
@@ -44,6 +45,9 @@ class ChatSocket(
 ) : TextWebSocketHandler() {
 
     private inner class Client(private val session: WebSocketSession) {
+
+        /** Один номер на всё соединение: в самих сообщениях чата места для него нет. */
+        val correlationId = Correlation.acceptedOrNew(session.handshakeHeaders.getFirst(Correlation.HTTP_HEADER))
 
         val openedAt: Long = System.nanoTime()
         /** Заказ → последнее сообщение, которое клиент получил при входе. */
@@ -82,6 +86,10 @@ class ChatSocket(
 
     override fun handleTextMessage(session: WebSocketSession, message: TextMessage) {
         val client = clients[session.id] ?: return
+        Correlation.with(client.correlationId) { answer(client, message) }
+    }
+
+    private fun answer(client: Client, message: TextMessage) {
         try {
             handle(client, parse(message.payload))
         } catch (e: ApiException) {
@@ -111,6 +119,7 @@ class ChatSocket(
                     val history = service.history(user, orderId, command.after ?: 0)
                     client.rooms[orderId] = history.lastOrNull()?.id ?: 0
                     client.send(ChatReply("joined", orderId, messages = history))
+                    log.info("Чат: вход order={} user={}, сообщений: {}", orderId, user.id, history.size)
                 }
             }
             command.type == "message" -> {
@@ -118,6 +127,7 @@ class ChatSocket(
                 if (!client.rooms.containsKey(orderId)) throw badRequest("NOT_JOINED", "Сначала войдите в чат заказа $orderId")
                 synchronized(delivery) {
                     val posted = service.post(user, orderId, command.clientId, command.text, command.role)
+                    log.info("Чат: сообщение order={} message={} user={}", orderId, posted.message.id, user.id)
                     if (posted.repeated) client.send(ChatReply("message", message = posted.message)) else broadcast(posted.message)
                 }
             }

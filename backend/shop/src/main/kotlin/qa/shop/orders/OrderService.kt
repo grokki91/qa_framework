@@ -96,7 +96,10 @@ class OrderService(
     }
 
     fun list(user: User, status: OrderStatus?, page: Int, size: Int): PageResponse<Order> =
-        orders.findByUser(user.id, status, page, size)
+        orders.search(user.id, status, page, size)
+
+    /** Заказы всех покупателей. Доступ проверяет SecurityConfig. */
+    fun listAll(status: OrderStatus?, page: Int, size: Int): PageResponse<Order> = orders.search(null, status, page, size)
 
     @Transactional
     fun pay(user: User, orderId: Long, cardNumber: String): OrderDetails {

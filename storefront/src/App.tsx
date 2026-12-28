@@ -3,15 +3,18 @@ import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useSe
 import { Icon } from './art'
 import { useStore } from './state'
 import { Crash, Empty, Loading } from './ui'
+import { AdminPage } from './pages/AdminPage'
 import { CartPage } from './pages/CartPage'
 import { CatalogPage } from './pages/CatalogPage'
 import { CheckoutPage } from './pages/CheckoutPage'
+import { CourierPage } from './pages/CourierPage'
 import { LoginPage } from './pages/LoginPage'
 import { NotificationsPage } from './pages/NotificationsPage'
 import { OrderPage } from './pages/OrderPage'
 import { OrdersPage } from './pages/OrdersPage'
 import { ProductPage } from './pages/ProductPage'
 import { ProfilePage } from './pages/ProfilePage'
+import { SupportOrderPage, SupportPage } from './pages/SupportPage'
 
 export function App() {
   const { epoch, notice, notify } = useStore()
@@ -19,7 +22,7 @@ export function App() {
   // Фигурные скобки нужны: в новых браузерах scrollTo возвращает Promise, а React ждёт функцию очистки
   useEffect(() => { void window.scrollTo(0, 0) }, [pathname])
   return (
-    <>
+    <div className="page">
       <a className="skip" href="#main">К содержанию</a>
       <Header />
       <main id="main">
@@ -41,12 +44,16 @@ export function App() {
             <Route path="/orders/:id" element={<SignedIn><OrderPage /></SignedIn>} />
             <Route path="/notifications" element={<SignedIn><NotificationsPage /></SignedIn>} />
             <Route path="/profile" element={<SignedIn><ProfilePage /></SignedIn>} />
+            <Route path="/support" element={<SignedIn><SupportPage /></SignedIn>} />
+            <Route path="/support/orders/:id" element={<SignedIn><SupportOrderPage /></SignedIn>} />
+            <Route path="/admin/:tab?" element={<SignedIn><AdminPage /></SignedIn>} />
+            <Route path="/courier" element={<CourierPage />} />
             <Route path="*" element={<Empty title="Такой страницы нет"><Link className="button" to="/">Открыть каталог</Link></Empty>} />
           </Routes>
         </Crash>
       </main>
       <Footer />
-    </>
+    </div>
   )
 }
 
@@ -74,7 +81,10 @@ function Header() {
             {inCart > 0 && <span className="badge" data-testid="cart-count">{inCart}</span>}
           </NavLink>
           <NavLink to="/orders" data-testid="nav-orders"><Icon name="orders" />Заказы</NavLink>
-          {user && <NavLink to="/notifications" data-testid="nav-notifications"><Icon name="bell" />Письма</NavLink>}
+          {(user?.role === 'SUPPORT' || user?.role === 'ADMIN') && (
+            <NavLink to={user.role === 'ADMIN' ? '/admin' : '/support'} data-testid="nav-work"><Icon name="work" />Работа</NavLink>
+          )}
+          {user?.role === 'CUSTOMER' && <NavLink to="/notifications" data-testid="nav-notifications"><Icon name="bell" />Письма</NavLink>}
           {user
             ? <NavLink to="/profile" data-testid="nav-profile"><Icon name="profile" /><span className="nav-name" data-testid="user-name">{user.name}</span></NavLink>
             : <NavLink to="/login" data-testid="nav-login"><Icon name="login" />Войти</NavLink>}
@@ -106,6 +116,11 @@ function Footer() {
   return (
     <footer className="footer">
       <p>Учебный магазин QA-полигона. Товары и деньги ненастоящие, а запросы, события и сообщения — настоящие.</p>
+      <nav aria-label="Рабочие места">
+        <Link to="/support" data-testid="nav-support">Поддержка</Link>
+        <Link to="/admin" data-testid="nav-admin">Администратор</Link>
+        <Link to="/courier" data-testid="nav-courier">Курьер</Link>
+      </nav>
     </footer>
   )
 }

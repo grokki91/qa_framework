@@ -46,6 +46,7 @@ class SecurityConfig(private val lab: LabBus) {
                 it.requestMatchers("/api/v1/admin/customers").access(customerListAccess())
                 it.requestMatchers("/api/v1/products/**", "/api/v1/admin/**").hasRole("ADMIN")
                 it.requestMatchers(HttpMethod.PATCH, "/api/v1/orders/*/status").hasAnyRole("SUPPORT", "ADMIN")
+                it.requestMatchers("/api/v1/support/**").hasAnyRole("SUPPORT", "ADMIN")
                 it.requestMatchers(HttpMethod.GET, "/api/v1/app/config", "/storefront/**", "/api/v1/documents", "/api/v1/shared-orders/*", "/api/v1/users/*/avatar").permitAll()
                 // Продолжение уже проверенного запроса: так Spring завершает поток SSE
                 it.dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll()

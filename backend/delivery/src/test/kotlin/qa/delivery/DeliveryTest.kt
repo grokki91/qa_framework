@@ -93,6 +93,7 @@ class DeliveryTest {
     @Autowired lateinit var rabbit: RabbitTemplate
     @Autowired lateinit var shop: FakeShop
     @Autowired lateinit var controller: DeliveryController
+    @Autowired lateinit var courierApi: CourierController
 
     @Volatile private var rabbitIsDown = false
 
@@ -234,6 +235,24 @@ class DeliveryTest {
         order("order.created", 1)
         awaitThat { assertThat(shop.deadLetters).hasSize(2) }
         awaitThat { assertThat(deliveries.find(ORDER)).isNotNull() }
+    }
+
+    @Test
+    fun `ответ курьера через HTTP — обычное сообщение, и проверяется оно так же`() {
+        order("order.shipped", 4)
+        val task = receive(Rabbit.TASKS_QUEUE)
+        assertThat(controller.search(DeliveryStatus.IN_TRANSIT).map { it.orderId }).containsExactly(ORDER, 3L)
+        assertThat(controller.search(null)).hasSize(4)
+
+        courierApi.publish(CourierResultRequest(UUID.randomUUID(), "DELIVERED"))
+        assertThat(receive(Rabbit.RESULTS_DLQ).messageProperties.headers["error-code"]).isEqualTo("UNKNOWN_TASK")
+        assertThat(shop.completed).isEmpty()
+
+        courierApi.publish(CourierResultRequest(UUID.fromString(json.readTree(task.body)["taskId"].stringValue()), "DELIVERED"))
+        awaitThat { assertThat(shop.completed).hasSize(1) }
+
+        rabbitIsDown = true
+        assertThatThrownBy { courierApi.publish(CourierResultRequest(UUID.randomUUID(), "DELIVERED")) }.hasMessageContaining("503")
     }
 
     @Test

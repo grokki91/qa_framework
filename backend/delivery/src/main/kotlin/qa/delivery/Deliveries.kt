@@ -15,6 +15,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.server.ResponseStatusException
 import io.swagger.v3.oas.annotations.tags.Tag
@@ -27,6 +28,7 @@ import qa.lab.core.RealtimeFaults
 import qa.lab.core.ResilienceFaults
 import qa.lab.core.Topics
 import qa.lab.core.WorldGuard
+import qa.lab.core.list
 import qa.lab.core.oneOrNull
 import tools.jackson.core.JacksonException
 import tools.jackson.databind.ObjectMapper
@@ -62,6 +64,10 @@ class DeliveryRepository(private val jdbc: JdbcClient) {
 
     fun find(orderId: Long): Delivery? =
         jdbc.sql("SELECT * FROM deliveries WHERE order_id = :id").param("id", orderId).oneOrNull<Delivery>()
+
+    fun findByStatus(status: DeliveryStatus?): List<Delivery> =
+        jdbc.sql("SELECT * FROM deliveries WHERE :status::text IS NULL OR status = :status ORDER BY updated_at DESC, order_id DESC LIMIT 200")
+            .param("status", status?.name).list<Delivery>()
 
     fun findByTask(taskId: UUID): Delivery? =
         jdbc.sql("SELECT * FROM deliveries WHERE task_id = :id").param("id", taskId).oneOrNull<Delivery>()
@@ -181,6 +187,10 @@ data class DeliveryResponse(
 @RequestMapping("/api/v1/deliveries")
 @Tag(name = "Доставки")
 class DeliveryController(private val deliveries: DeliveryRepository, private val lab: LabBus) {
+
+    @GetMapping
+    fun search(@RequestParam(required = false) status: DeliveryStatus?): List<DeliveryResponse> =
+        deliveries.findByStatus(status).map(::DeliveryResponse)
 
     @GetMapping("/{orderId}")
     fun get(@PathVariable orderId: Long): ResponseEntity<DeliveryResponse> {

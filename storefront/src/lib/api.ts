@@ -83,6 +83,31 @@ export interface Notification {
   sentAt: string
 }
 
+/** Доставка глазами курьера. Без courierTaskId отчитаться не о чем: так выглядят готовые заказы стенда. */
+export interface Delivery {
+  orderId: number
+  status: string
+  address: string
+  courierTaskId: string | null
+  updatedAt: string
+}
+
+export type ProductDraft = Omit<Product, 'id'>
+
+export interface Summary {
+  customers: number
+  orders: number
+  revenue: number
+  soldOutProducts: number
+}
+
+export interface Customer {
+  id: string
+  email: string
+  name: string
+  phone: string | null
+}
+
 const get = async <T>(path: string) => (await http<T>('GET', path)).data
 
 function query(params: Record<string, string | number | null | undefined>): string {
@@ -146,4 +171,21 @@ export const api = {
   pay: async (id: number, cardNumber: string) => (await http<Order>('POST', `/orders/${id}/payment`, { body: { cardNumber } })).data,
   cancel: async (id: number) => (await http<Order>('POST', `/orders/${id}/cancel`)).data,
   tracking: (id: number) => get<Tracking>(`/orders/${id}/tracking`),
+
+  allOrders: (params: { status?: string; page?: number; size?: number }) => get<Page<OrderSummary>>(`/support/orders${query(params)}`),
+  changeStatus: async (id: number, status: string) => (await http<Order>('PATCH', `/orders/${id}/status`, { body: { status } })).data,
+
+  async productForEdit(id: number) {
+    const reply = await http<Product>('GET', `/products/${id}`)
+    return { product: reply.data, etag: reply.headers.get('ETag') }
+  },
+  createProduct: (body: ProductDraft) => http<Product>('POST', '/products', { body }),
+  updateProduct: (id: number, etag: string | null, body: ProductDraft) =>
+    http<Product>('PUT', `/products/${id}`, { body, headers: etag ? { 'If-Match': etag } : {} }),
+  deleteProduct: (id: number) => http('DELETE', `/products/${id}`),
+  summary: () => get<Summary>('/admin/summary'),
+  customers: () => get<Customer[]>('/admin/customers'),
+
+  deliveries: (status: string) => get<Delivery[]>(`/deliveries${query({ status })}`),
+  courierResult: (taskId: string) => http('POST', '/courier/results', { body: { taskId, status: 'DELIVERED' } }),
 }

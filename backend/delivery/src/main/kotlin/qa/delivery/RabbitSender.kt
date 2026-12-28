@@ -18,18 +18,22 @@ class RabbitSender(private val rabbit: RabbitTemplate, private val mapper: Objec
     private val log = LoggerFactory.getLogger(javaClass)
 
     fun publish(exchange: String, routingKey: String, messageId: String, body: Any) {
-        val message = MessageBuilder.withBody(mapper.writeValueAsBytes(body))
-            .setContentType(MessageProperties.CONTENT_TYPE_JSON)
-            .setMessageId(messageId)
-            .build()
-        lab.worldStartedAt()?.let { message.messageProperties.setHeader(MessageHeaders.WORLD, it) }
         try {
-            rabbit.send(exchange, routingKey, message)
+            send(exchange, routingKey, messageId, body)
         } catch (e: AmqpException) {
             // Дефект: ошибка проглочена, событие считается обработанным, и отправку никто не повторит
             if (!lab.isFaultOn(ResilienceFaults.TASK_LOST)) throw e
             log.warn("RabbitMQ недоступен, сообщение {} пропущено", messageId)
         }
+    }
+
+    fun send(exchange: String, routingKey: String, messageId: String, body: Any) {
+        val message = MessageBuilder.withBody(mapper.writeValueAsBytes(body))
+            .setContentType(MessageProperties.CONTENT_TYPE_JSON)
+            .setMessageId(messageId)
+            .build()
+        lab.worldStartedAt()?.let { message.messageProperties.setHeader(MessageHeaders.WORLD, it) }
+        rabbit.send(exchange, routingKey, message)
     }
 
     /** Кладёт сообщение в очередь недоставленных вместе с причиной. */

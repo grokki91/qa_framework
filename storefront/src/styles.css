@@ -20,7 +20,6 @@
 
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 400 16px/1.5 var(--sans); }
-#root { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
 h1, h2, h3, p, ul, ol, dl, dd, pre, table, fieldset { margin: 0; padding: 0; }
 ul, ol { list-style: none; }
 h1 { font-size: 2rem; line-height: 1.15; font-weight: 680; letter-spacing: -0.02em; text-wrap: balance; overflow-wrap: anywhere; }
@@ -226,6 +225,32 @@ h1 + .empty, .catalog-head + .empty { margin-top: 24px; }
 .file { cursor: pointer; }
 .file:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+/* Рабочие места сотрудников */
+.footer nav { display: flex; gap: 20px; max-width: 1240px; margin: 0 auto; padding: 0 24px 24px; }
+.footer a { color: var(--soft); }
+.admin-tabs { max-width: 420px; margin: 20px 0 28px; }
+.admin-tabs a { display: grid; place-items: center; min-height: 40px; border-radius: 9px; color: var(--soft); font-weight: 560; text-decoration: none; }
+.admin-tabs .active { background: var(--bg); color: var(--ink); box-shadow: 0 1px 3px rgb(20 32 26 / 0.14); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px; }
+.tiles div { display: grid; gap: 4px; padding: 20px; border-radius: 16px; background: var(--ground); }
+.tiles dt { color: var(--soft); }
+.tiles dd { font-size: 1.7rem; font-weight: 680; letter-spacing: -0.02em; white-space: nowrap; }
+.admin-products > .button { justify-self: start; }
+.admin-products > *, .stack > * { min-width: 0; }
+.table-scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 11px 14px 11px 0; border-bottom: 1px solid var(--line); text-align: left; }
+th { color: var(--soft); font-weight: 520; font-size: 0.9rem; }
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.row-actions { white-space: nowrap; text-align: right; }
+.row-actions .link + .link { margin-left: 14px; }
+.form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; }
+.form-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.deliveries { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; margin-top: 24px; }
+.deliveries .button { justify-self: start; }
+
+.page { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+
 @media (max-width: 960px) {
   .with-side { grid-template-columns: minmax(0, 1fr); }
 }
@@ -254,6 +279,7 @@ h1 + .empty, .catalog-head + .empty { margin-top: 24px; }
   .steps [aria-current] { font-size: 0.8rem; white-space: nowrap; }
   .catalog-head .sort { margin-left: 0; }
   .buy .button { max-width: none; }
+  .deliveries { grid-template-columns: minmax(0, 1fr); }
   .letters li { grid-template-columns: auto 1fr; }
   .letters p { grid-column: 1 / -1; order: 1; }
   .letters .soft { text-align: right; }

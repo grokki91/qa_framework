@@ -221,6 +221,22 @@ class ShopContractTest : ShopTestBase() {
     }
 
     @Test
+    fun `сотрудник видит заказы всех покупателей, но не больше, чем раньше`() {
+        fun ids(page: Response) = page.ok().body["content"].values().map { it["id"].longValue() }
+        val support = api.loggedIn("support@qa.local")
+        val all = support.get("/api/v1/support/orders").ok().body
+        assertThat(ids(support.get("/api/v1/support/orders"))).containsExactly(3L, 2L, 1L)
+        assertThat(all["content"][0].propertyNames()).containsExactlyInAnyOrder("id", "status", "total", "createdAt")
+        assertThat(ids(support.get("/api/v1/support/orders?status=PAID"))).containsExactly(2L)
+        assertThat(ids(support.get("/api/v1/support/orders?size=2&page=1"))).containsExactly(1L)
+        api.loggedIn("admin@qa.local").get("/api/v1/support/orders").ok()
+
+        assertThat(api.get("/api/v1/support/orders").status).isEqualTo(401)
+        assertThat(api.loggedIn("buyer@qa.local").get("/api/v1/support/orders").status).isEqualTo(403)
+        assertThat(support.get("/api/v1/orders").ok().body["totalElements"].intValue()).isZero()
+    }
+
+    @Test
     fun `описание API доступно и не выдаёт секретов тренажёра`() {
         val docs = api.get("/v3/api-docs").ok().text
         assertThat(docs).contains("/api/v1/orders").doesNotContain("/internal/lab", "roleSelfAssigned")

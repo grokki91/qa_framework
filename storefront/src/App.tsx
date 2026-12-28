@@ -1,16 +1,17 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { Icon } from './art'
-import { api } from './lib/api'
 import { useStore } from './state'
 import { Crash, Empty, Loading } from './ui'
 import { CartPage } from './pages/CartPage'
 import { CatalogPage } from './pages/CatalogPage'
 import { CheckoutPage } from './pages/CheckoutPage'
 import { LoginPage } from './pages/LoginPage'
+import { NotificationsPage } from './pages/NotificationsPage'
 import { OrderPage } from './pages/OrderPage'
 import { OrdersPage } from './pages/OrdersPage'
 import { ProductPage } from './pages/ProductPage'
+import { ProfilePage } from './pages/ProfilePage'
 
 export function App() {
   const { epoch, notice, notify } = useStore()
@@ -38,6 +39,8 @@ export function App() {
             <Route path="/checkout" element={<SignedIn><CheckoutPage /></SignedIn>} />
             <Route path="/orders" element={<SignedIn><OrdersPage /></SignedIn>} />
             <Route path="/orders/:id" element={<SignedIn><OrderPage /></SignedIn>} />
+            <Route path="/notifications" element={<SignedIn><NotificationsPage /></SignedIn>} />
+            <Route path="/profile" element={<SignedIn><ProfilePage /></SignedIn>} />
             <Route path="*" element={<Empty title="Такой страницы нет"><Link className="button" to="/">Открыть каталог</Link></Empty>} />
           </Routes>
         </Crash>
@@ -71,8 +74,9 @@ function Header() {
             {inCart > 0 && <span className="badge" data-testid="cart-count">{inCart}</span>}
           </NavLink>
           <NavLink to="/orders" data-testid="nav-orders"><Icon name="orders" />Заказы</NavLink>
+          {user && <NavLink to="/notifications" data-testid="nav-notifications"><Icon name="bell" />Письма</NavLink>}
           {user
-            ? <button type="button" data-testid="logout" onClick={() => void api.logout().catch(() => {})}><Icon name="profile" /><span className="nav-name" data-testid="user-name">{user.name}</span>Выйти</button>
+            ? <NavLink to="/profile" data-testid="nav-profile"><Icon name="profile" /><span className="nav-name" data-testid="user-name">{user.name}</span></NavLink>
             : <NavLink to="/login" data-testid="nav-login"><Icon name="login" />Войти</NavLink>}
         </nav>
       </div>

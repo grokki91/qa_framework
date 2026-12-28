@@ -200,6 +200,32 @@ h1 + .empty, .catalog-head + .empty { margin-top: 24px; }
 .history li::before { content: ''; position: absolute; left: -6px; top: 6px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
 .history li:last-child { border-color: transparent; padding-bottom: 0; }
 
+/* Отзывы, чат, уведомления, профиль */
+.reviews { margin-top: 56px; }
+.review { padding-bottom: 16px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; white-space: pre-wrap; }
+.stars { color: #b87400; letter-spacing: 0.05em; }
+.stars i { color: var(--line); font-style: normal; }
+.chat-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 16px; }
+.chat-head .live { margin: 0; }
+.messages { display: flex; flex-direction: column; gap: 10px; max-height: 420px; overflow-y: auto; }
+.bubble { align-self: flex-start; max-width: 82%; padding: 10px 14px; border-radius: 4px 16px 16px 16px; background: var(--ground); }
+.bubble.mine { align-self: flex-end; border-radius: 16px 4px 16px 16px; background: var(--accent-soft); }
+.bubble.waiting { background: var(--bg); border: 1px dashed #aab6af; }
+.bubble-head, .bubble-time { font-size: 0.82rem; color: var(--soft); }
+.bubble-text { overflow-wrap: anywhere; white-space: pre-wrap; }
+.chat-form { display: flex; gap: 8px; }
+.chat-form input { flex: 1; min-width: 0; min-height: 44px; padding: 9px 14px; border: 1px solid #aab6af; border-radius: 12px; }
+.intro { margin-top: 8px; }
+.letters { display: grid; margin-top: 24px; }
+.letters li { display: grid; grid-template-columns: 90px minmax(0, 1fr) auto; align-items: center; gap: 6px 18px; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.letters .status { justify-self: start; }
+.profile { display: grid; grid-template-columns: repeat(auto-fit, minmax(290px, 1fr)); gap: 20px; align-items: start; margin-top: 24px; }
+.avatar-row { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.avatar { display: grid; place-items: center; width: 88px; height: 88px; border-radius: 50%; object-fit: cover; background: var(--accent-soft); color: var(--accent-dark); font-size: 2rem; font-weight: 650; overflow: hidden; }
+.avatar-row .stack { gap: 8px; justify-items: start; min-width: 0; }
+.file { cursor: pointer; }
+.file:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+
 @media (max-width: 960px) {
   .with-side { grid-template-columns: minmax(0, 1fr); }
 }
@@ -228,6 +254,9 @@ h1 + .empty, .catalog-head + .empty { margin-top: 24px; }
   .steps [aria-current] { font-size: 0.8rem; white-space: nowrap; }
   .catalog-head .sort { margin-left: 0; }
   .buy .button { max-width: none; }
+  .letters li { grid-template-columns: auto 1fr; }
+  .letters p { grid-column: 1 / -1; order: 1; }
+  .letters .soft { text-align: right; }
 }
 
 @media (prefers-reduced-motion: reduce) {

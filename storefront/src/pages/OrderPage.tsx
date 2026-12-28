@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
+import { ChatBox } from '../chat'
 import { useAction, useLoad } from '../hooks'
 import { api, type Order } from '../lib/api'
 import { date, deliveryStatus, money, orderStatus } from '../lib/format'
@@ -59,6 +60,7 @@ export function OrderPage() {
             <div className="stack">
               {o.status === 'NEW' && <Payment order={o} onPaid={order.set} />}
               <OrderDetails order={o} />
+              <ChatBox orderId={o.id} />
             </div>
             <aside className="stack">
               <section className="card stack">

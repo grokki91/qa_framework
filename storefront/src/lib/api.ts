@@ -65,6 +65,24 @@ export interface Tracking {
   deliveryAvailable: boolean
 }
 
+export interface Review {
+  id: number
+  rating: number
+  text: string
+  author: string
+}
+
+/** Письмо или SMS, которое отправила служба доставки. */
+export interface Notification {
+  notificationId: string
+  channel: string
+  recipient: string
+  orderId: number | null
+  text: string
+  attempts: number
+  sentAt: string
+}
+
 const get = async <T>(path: string) => (await http<T>('GET', path)).data
 
 function query(params: Record<string, string | number | null | undefined>): string {
@@ -97,6 +115,20 @@ export const api = {
     get<Page<Product>>(`/products${query(params)}`),
   product: (id: string | number) => get<Product>(`/products/${id}`),
   categories: () => get<string[]>('/categories'),
+
+  reviews: (productId: number) => get<Review[]>(`/products/${productId}/reviews`),
+  addReview: (productId: number, body: { rating: number; text: string }) => http<Review>('POST', `/products/${productId}/reviews`, { body }),
+
+  updateProfile: async (body: { name: string | null; phone: string | null }) => (await http<User>('PATCH', '/users/me', { body })).data,
+  changePassword: (body: { currentPassword: string; newPassword: string }) => http('POST', '/users/me/password', { body }),
+  avatar: async (userId: string) => (await http<Blob>('GET', `/users/${userId}/avatar`, { expect: 'blob' })).data,
+  uploadAvatar(file: File) {
+    const form = new FormData()
+    form.set('file', file)
+    return http('POST', '/users/me/avatar', { form })
+  },
+
+  notifications: (recipient: string) => get<Notification[]>(`/notifications${query({ recipient })}`),
 
   cart: () => get<Cart>('/cart'),
   addToCart: async (productId: number, quantity: number) => (await http<Cart>('POST', '/cart/items', { body: { productId, quantity } })).data,

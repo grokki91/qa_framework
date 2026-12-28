@@ -112,7 +112,7 @@ class ExamRepository(private val jdbc: JdbcClient) {
 }
 
 /**
- * Экзамен из двух частей с общим временем. В первой нужно найти спрятанные дефекты, по одному из каждого раздела,
+ * Экзамен из двух частей с общим временем. В первой нужно найти спрятанные дефекты из пяти разных разделов,
  * во второй — показать, что ловят ваши автотесты. Правильность ответов видна только в конце.
  */
 @Service
@@ -125,7 +125,7 @@ class ExamService(
 ) {
     @Transactional
     fun start(): ExamView {
-        val faults = catalog.randomFaultIds(perSection = 1).toSet()
+        val faults = catalog.randomFaultIds(SECTIONS, perSection = 1).toSet()
         val id = exams.create(faults, properties.duration)
         lab.activate(LabMode.EXAM, id.toString(), faults)
         return view(id)
@@ -206,6 +206,9 @@ class ExamService(
     }
 
     companion object {
+        /** Разделов на стенде больше: какие попадутся, заранее не известно. */
+        const val SECTIONS = 5
+
         /** Пять разделов по два дефекта и по 5 баллов дают 50, столько же стоит первая часть. */
         const val TESTS_PER_SECTION = 2
         private const val POINTS_PER_KILLED = 5

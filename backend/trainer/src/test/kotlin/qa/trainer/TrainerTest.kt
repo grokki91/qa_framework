@@ -27,6 +27,7 @@ import qa.lab.core.MessagingFaults
 import qa.lab.core.ProtocolFaults
 import qa.lab.core.RealtimeFaults
 import qa.lab.core.ResilienceFaults
+import qa.lab.core.SecurityFaults
 import qa.lab.core.ShopFaults
 import java.net.InetSocketAddress
 import java.time.Duration
@@ -70,7 +71,7 @@ class TrainerTest {
     @Test
     fun `в каждом разделе есть задания всех типов, и ни одно не выдаёт решение заранее`() {
         assertThat(catalog.challenges.groupingBy { it.section }.eachCount())
-            .isEqualTo(mapOf(Section.REST to 10, Section.MESSAGING to 8, Section.PROTOCOLS to 8, Section.REALTIME to 7, Section.MOBILE to 6, Section.RESILIENCE to 8))
+            .isEqualTo(mapOf(Section.REST to 10, Section.MESSAGING to 8, Section.PROTOCOLS to 8, Section.REALTIME to 7, Section.MOBILE to 6, Section.RESILIENCE to 8, Section.SECURITY to 11))
         // В приложении прятать флаг негде: у раздела Android таких заданий нет
         for (section in Section.entries - Section.MOBILE) {
             assertThat(catalog.challenges.filter { it.section == section }.map { it.check.type }).contains(*CheckType.entries.toTypedArray())
@@ -200,6 +201,7 @@ class TrainerTest {
         assertThat(runs.start(null, Section.PROTOCOLS).steps).isEqualTo(ProtocolFaults.ALL.size + 2)
         assertThat(runs.start(null, Section.REALTIME).steps).isEqualTo(RealtimeFaults.ALL.size + 2)
         assertThat(runs.start(null, Section.RESILIENCE).steps).isEqualTo(ResilienceFaults.ALL.size + 2)
+        assertThat(runs.start(null, Section.SECURITY).steps).isEqualTo(SecurityFaults.ALL.size + 2)
         assertThat(runs.start(null, Section.MOBILE).steps).isEqualTo(AppFaults.ALL.size + 2)
         repeat(5) {
             hunts.start(5, Section.MESSAGING)
@@ -267,12 +269,12 @@ class TrainerTest {
     fun `экзамен считает обе части и до конца не раскрывает ответы`() {
         val exam = exams.start()
         val hidden = bus.activeFaults().map(catalog::fault)
-        assertThat(hidden.map { it.section }).containsExactlyInAnyOrderElementsOf(Section.entries - Section.MOBILE)
+        assertThat(hidden.map { it.section }).hasSize(5).doesNotHaveDuplicates().doesNotContain(Section.MOBILE)
         assertThat(exam.result).isNull()
         assertThat(stand.state().faultIds).isNull()
         assertThatThrownBy { runs.startExam() }.isInstanceOf(ResponseStatusException::class.java)
 
-        val (missed, found) = hidden.partition { it.section == Section.REST }
+        val (missed, found) = hidden.partition { it == hidden.first() }
         val innocent = catalog.requirements.flatMap { it.items }.map { it.id } - hidden.map { it.requirement }.toSet()
         found.forEach { exams.report(exam.id, it.requirement) }
         innocent.take(2).forEach { exams.report(exam.id, it) }
@@ -288,7 +290,13 @@ class TrainerTest {
 
         val run = runs.startExam()
         assertThat(run.steps).isEqualTo(12)
-        drive(run.id) { active -> if (active.any { catalog.fault(it).section == Section.REST }) 0 else active.size }
+        val tested = mutableListOf<Section>()
+        drive(run.id) { active ->
+            tested += active.map { catalog.fault(it).section }
+            if (tested.lastOrNull() == tested.firstOrNull()) 0 else active.size
+        }
+        assertThat(tested.groupingBy { it }.eachCount().values).describedAs("по два из пяти разделов").containsExactly(2, 2, 2, 2, 2)
+        assertThat(tested).doesNotContain(Section.MOBILE)
 
         val finished = exams.recent().first()
         assertThat(finished.status).isEqualTo(ExamStatus.FINISHED)

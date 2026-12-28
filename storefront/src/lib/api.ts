@@ -30,6 +30,41 @@ export interface Product {
   stock: number
 }
 
+export interface Cart {
+  items: { productId: number; sku: string; name: string; unitPrice: number; quantity: number; lineTotal: number }[]
+  couponCode: string | null
+  subtotal: number
+  discount: number
+  deliveryFee: number
+  total: number
+}
+
+export type OrderStatus = 'NEW' | 'PAID' | 'ASSEMBLING' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED'
+
+export interface OrderSummary {
+  id: number
+  status: OrderStatus
+  total: number
+  createdAt: string
+}
+
+export interface Order extends OrderSummary {
+  address: string
+  comment: string | null
+  couponCode: string | null
+  items: { productId: number; name: string; unitPrice: number; quantity: number; lineTotal: number }[]
+  subtotal: number
+  discount: number
+  deliveryFee: number
+}
+
+export interface Tracking {
+  orderId: number
+  status: OrderStatus
+  delivery: { status: string; updatedAt: string } | null
+  deliveryAvailable: boolean
+}
+
 const get = async <T>(path: string) => (await http<T>('GET', path)).data
 
 function query(params: Record<string, string | number | null | undefined>): string {
@@ -62,4 +97,21 @@ export const api = {
     get<Page<Product>>(`/products${query(params)}`),
   product: (id: string | number) => get<Product>(`/products/${id}`),
   categories: () => get<string[]>('/categories'),
+
+  cart: () => get<Cart>('/cart'),
+  addToCart: async (productId: number, quantity: number) => (await http<Cart>('POST', '/cart/items', { body: { productId, quantity } })).data,
+  changeQuantity: async (productId: number, quantity: number) => (await http<Cart>('PATCH', `/cart/items/${productId}`, { body: { quantity } })).data,
+  removeFromCart: async (productId: number) => (await http<Cart>('DELETE', `/cart/items/${productId}`)).data,
+  applyCoupon: async (code: string) => (await http<Cart>('PUT', '/cart/coupon', { body: { code } })).data,
+  removeCoupon: async () => (await http<Cart>('DELETE', '/cart/coupon')).data,
+
+  async placeOrder(body: { address: string; comment: string | null }, idempotencyKey: string) {
+    const reply = await http<Order>('POST', '/orders', { body, headers: { 'Idempotency-Key': idempotencyKey } })
+    return { order: reply.data, replayed: reply.headers.get('Idempotent-Replay') === 'true' }
+  },
+  orders: (params: { status?: string; page?: number; size?: number }) => get<Page<OrderSummary>>(`/orders${query(params)}`),
+  order: (id: string | number) => get<Order>(`/orders/${id}`),
+  pay: async (id: number, cardNumber: string) => (await http<Order>('POST', `/orders/${id}/payment`, { body: { cardNumber } })).data,
+  cancel: async (id: number) => (await http<Order>('POST', `/orders/${id}/cancel`)).data,
+  tracking: (id: number) => get<Tracking>(`/orders/${id}/tracking`),
 }

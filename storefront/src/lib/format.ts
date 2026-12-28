@@ -16,6 +16,18 @@ const categories: Record<string, string> = {
 
 export const categoryName = (code: string) => categories[code] ?? code
 
+const orderStatuses: Record<string, string> = {
+  NEW: 'Ждёт оплаты', PAID: 'Оплачен', ASSEMBLING: 'Собирается', SHIPPED: 'В пути', DELIVERED: 'Доставлен', CANCELLED: 'Отменён',
+}
+
+const deliveryStatuses: Record<string, string> = {
+  AWAITING_PAYMENT: 'Ждёт оплаты заказа', PREPARING: 'Готовится к отправке', IN_TRANSIT: 'Едет к вам', DELIVERED: 'Доставлена', CANCELLED: 'Отменена',
+}
+
+/** Незнакомый статус показывается как есть. */
+export const orderStatus = (code: string) => orderStatuses[code] ?? code
+export const deliveryStatus = (code: string) => deliveryStatuses[code] ?? code
+
 const forms = new Intl.PluralRules('ru')
 
 /** plural(3, 'товар', 'товара', 'товаров') → «3 товара» */

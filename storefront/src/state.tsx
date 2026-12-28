@@ -1,11 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { api, type User } from './lib/api'
+import { api, type Cart, type User } from './lib/api'
 import { session } from './lib/session'
 
 interface Store {
   /** undefined — ещё не знаем, null — не вошёл */
   user: User | null | undefined
   setUser: (user: User) => void
+  /** Последний ответ сервера о корзине. По нему же считается число в шапке. */
+  cart: Cart | null
+  setCart: (cart: Cart) => void
   /** Меняется, когда все показанные данные устарели: экраны загружаются заново. */
   epoch: number
   notice: string | null
@@ -28,6 +31,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [user, setUserState] = useState<User | null | undefined>(session.get() ? undefined : null)
   const [epoch, setEpoch] = useState(0)
   const [notice, notify] = useState<string | null>(null)
+  const [cart, setCart] = useState<Cart | null>(null)
   const known = useRef<User | null>(null)
 
   const setUser = useCallback((next: User | null) => {
@@ -55,6 +59,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }, [setUser])
 
+  // Число товаров в шапке. Ошибку покажет страница корзины
+  const userId = user?.id
+  useEffect(() => {
+    setCart(null)
+    if (userId) api.cart().then(setCart, () => {})
+  }, [userId, epoch])
+
   useEffect(() => {
     void checkStand()
     const unsubscribe = session.subscribe(() => {
@@ -73,6 +84,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }, [checkStand, setUser])
 
-  const store = useMemo(() => ({ user, setUser, epoch, notice, notify, checkStand }), [user, setUser, epoch, notice, checkStand])
+  const store = useMemo(() => ({ user, setUser, cart, setCart, epoch, notice, notify, checkStand }), [user, setUser, cart, epoch, notice, checkStand])
   return <StoreContext value={store}>{children}</StoreContext>
 }

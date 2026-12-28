@@ -4,8 +4,12 @@ import { Icon } from './art'
 import { api } from './lib/api'
 import { useStore } from './state'
 import { Crash, Empty, Loading } from './ui'
+import { CartPage } from './pages/CartPage'
 import { CatalogPage } from './pages/CatalogPage'
+import { CheckoutPage } from './pages/CheckoutPage'
 import { LoginPage } from './pages/LoginPage'
+import { OrderPage } from './pages/OrderPage'
+import { OrdersPage } from './pages/OrdersPage'
 import { ProductPage } from './pages/ProductPage'
 
 export function App() {
@@ -30,6 +34,10 @@ export function App() {
             <Route path="/" element={<CatalogPage />} />
             <Route path="/products/:id" element={<ProductPage />} />
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/cart" element={<SignedIn><CartPage /></SignedIn>} />
+            <Route path="/checkout" element={<SignedIn><CheckoutPage /></SignedIn>} />
+            <Route path="/orders" element={<SignedIn><OrdersPage /></SignedIn>} />
+            <Route path="/orders/:id" element={<SignedIn><OrderPage /></SignedIn>} />
             <Route path="*" element={<Empty title="Такой страницы нет"><Link className="button" to="/">Открыть каталог</Link></Empty>} />
           </Routes>
         </Crash>
@@ -49,7 +57,8 @@ export function SignedIn({ children }: { children: ReactNode }) {
 }
 
 function Header() {
-  const { user } = useStore()
+  const { user, cart } = useStore()
+  const inCart = cart?.items.length ?? 0
   return (
     <header className="header">
       <div className="header-row">
@@ -57,6 +66,11 @@ function Header() {
         <Search />
         <nav className="nav" aria-label="Основное меню">
           <NavLink to="/" end className="only-phone"><Icon name="catalog" />Каталог</NavLink>
+          <NavLink to="/cart" data-testid="nav-cart" aria-label={inCart > 0 ? `Корзина, позиций: ${inCart}` : 'Корзина'}>
+            <Icon name="cart" />Корзина
+            {inCart > 0 && <span className="badge" data-testid="cart-count">{inCart}</span>}
+          </NavLink>
+          <NavLink to="/orders" data-testid="nav-orders"><Icon name="orders" />Заказы</NavLink>
           {user
             ? <button type="button" data-testid="logout" onClick={() => void api.logout().catch(() => {})}><Icon name="profile" /><span className="nav-name" data-testid="user-name">{user.name}</span>Выйти</button>
             : <NavLink to="/login" data-testid="nav-login"><Icon name="login" />Войти</NavLink>}

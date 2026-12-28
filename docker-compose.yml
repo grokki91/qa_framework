@@ -11,6 +11,27 @@ services:
       trainer:
         condition: service_healthy
 
+  # Магазин для покупателя. Браузер знает только этот адрес, запросы к сервисам проксирует nginx
+  storefront:
+    build: storefront
+    ports:
+      - "127.0.0.1:${STOREFRONT_PORT:-3001}:80"
+    environment:
+      # Порты нужны, чтобы показывать правильные ссылки на консоли
+      KAFKA_CONSOLE_PORT: ${KAFKA_CONSOLE_PORT:-8088}
+      RABBIT_CONSOLE_PORT: ${RABBIT_CONSOLE_PORT:-15672}
+      WEB_PORT: ${WEB_PORT:-3000}
+    depends_on:
+      shop:
+        condition: service_healthy
+      delivery:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/config.json"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
   trainer:
     build:
       context: backend

@@ -46,7 +46,7 @@ class SentOrdersConfig {
 
 /** Осторожно, спойлеры: эталонные проверки логов, метрик и трассировки на стороне магазина. */
 @Import(SentOrdersConfig::class)
-@TestPropertySource(properties = ["logging.file.name=build/observability-test.log", "management.tracing.export.enabled=true"])
+@TestPropertySource(properties = ["management.tracing.export.enabled=true"])
 class ObservabilityTest : ShopTestBase() {
 
     @Autowired lateinit var stand: StandReset

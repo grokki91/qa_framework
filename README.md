@@ -190,7 +190,7 @@ curl -X POST http://localhost:8474/reset
 | Метрики | <http://localhost:8080/actuator/prometheus> | <http://localhost:8082/actuator/prometheus> |
 | Лог | <http://localhost:8080/actuator/logfile> | <http://localhost:8082/actuator/logfile> |
 
-Графики и трассировка нужны не всегда, поэтому запускаются отдельно и занимают ещё около 400 МБ памяти:
+Графики и трассировка нужны не всегда, поэтому запускаются отдельно и занимают ещё около 250 МБ памяти:
 
 ```bash
 docker compose --profile observability up -d --wait

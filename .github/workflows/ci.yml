@@ -34,7 +34,7 @@ jobs:
   stand:
     name: Стенд целиком
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -63,10 +63,14 @@ jobs:
         with:
           name: storefront-report
           path: storefront/playwright-report
+      - name: Запустить Prometheus, Grafana и Jaeger
+        run: docker compose --profile observability up -d --wait
       - name: Решить все задания
         run: |
           pip install -r e2e/requirements.txt
           pytest e2e
+        env:
+          REQUIRE_OBSERVABILITY: "1"
       - name: Пройти коллекцию Postman
         run: npx -y newman@6 run postman/qa-polygon.postman_collection.json
       - name: Запустить стартовый сценарий k6

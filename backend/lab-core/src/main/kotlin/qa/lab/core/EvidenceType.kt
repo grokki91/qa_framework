@@ -30,11 +30,16 @@ object EvidenceType {
     const val MIXED_USERS = "mixed-users"
     const val EVENT_LOST = "event-lost"
 
+    const val ARCHIVE_DUPLICATED = "archive-duplicated"
+    const val PARTIAL_UPDATE = "partial-update"
+    const val BLIND_ALERT = "blind-alert"
+
     val ALL: Set<String> = setOf(
         EXPIRED_COUPON_ORDER, NON_POSITIVE_TOTAL, ZOMBIE_SESSION, SELF_MADE_ADMIN, OVERSOLD, DUPLICATE_BY_KEY,
         SUPPLY_APPLIED_TWICE, INTAKE_BLOCKED, NOTIFICATION_LOST, DELIVERY_ROLLED_BACK, DELIVERED_WITHOUT_SHIPPING,
         DEEP_QUERY, OVER_REFUNDED, STOCK_FROM_NOWHERE, FAKE_SUPPORT, ADDRESS_TRUNCATED,
         PASSWORD_GUESSED, UNSIGNED_ADMIN, APP_DOUBLE_TAP, MIXED_USERS, EVENT_LOST,
+        ARCHIVE_DUPLICATED, PARTIAL_UPDATE, BLIND_ALERT,
     )
 }
 
@@ -52,9 +57,12 @@ object FlagName {
     const val CURIOUS_SERVER = "curious-server"
     const val PARTNER_KEY = "partner-key"
     const val BROKEN_BRIDGE = "broken-bridge"
+    const val LOST_ORDER = "lost-order"
+    const val CHATTY_LOG = "chatty-log"
 
     val ALL: Set<String> = setOf(
         FOREIGN_ORDER, ERROR_LEAK, PHANTOM_PAID, GRAPH_WALK, OPEN_STREAM, FOREIGN_PAST,
         SPARE_FILES, SHARED_LINK, SHOPPING_LIST, CURIOUS_SERVER, PARTNER_KEY, BROKEN_BRIDGE,
+        LOST_ORDER, CHATTY_LOG,
     )
 }

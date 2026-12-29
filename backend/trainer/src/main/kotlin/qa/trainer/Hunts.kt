@@ -49,6 +49,7 @@ class HuntService(private val jdbc: JdbcClient, private val catalog: LabCatalog,
     @Transactional
     fun start(count: Int, section: Section? = null): HuntView {
         if (count !in 1..MAX_FAULTS) throw badRequest("Можно спрятать от 1 до $MAX_FAULTS дефектов")
+        if (section == Section.FLAKY) throw badRequest("В этом разделе нечего искать: дефекты спрятаны в тестах, а не на стенде")
         val chosen = catalog.faultIds(section).shuffled(SecureRandom()).take(count).toSet()
         val id = jdbc.sql("INSERT INTO hunts (fault_ids) VALUES (:faults) RETURNING id")
             .param("faults", chosen.joinToString(",")).one<Long>()

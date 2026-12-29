@@ -7,7 +7,9 @@ import org.springframework.transaction.annotation.Transactional
 import qa.lab.core.AppFaults
 import qa.lab.core.EvidenceType
 import qa.lab.core.LabBus
+import qa.lab.core.FlagName
 import qa.lab.core.MessagingFaults
+import qa.lab.core.ObservabilityFaults
 import qa.lab.core.RealtimeFaults
 import qa.lab.core.ShopFaults
 import qa.shop.billing.Refunds
@@ -23,6 +25,7 @@ import qa.shop.common.conflict
 import qa.shop.common.notFound
 import qa.shop.common.sha256
 import qa.shop.common.unprocessable
+import qa.shop.config.ShopMetrics
 import qa.shop.config.ShopProperties
 import qa.shop.config.recordAfterCommit
 import qa.shop.messaging.OrderEvents
@@ -45,6 +48,7 @@ class OrderService(
     private val events: OrderEvents,
     private val history: OrderHistory,
     private val refunds: Refunds,
+    private val metrics: ShopMetrics,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -58,6 +62,7 @@ class OrderService(
             if (previous.requestHash != requestHash) {
                 throw unprocessable("IDEMPOTENCY_KEY_REUSED", "Этот Idempotency-Key уже использован с другим запросом")
             }
+            metrics.orderReplayed(user)
             log.info("Повтор оформления, возвращаем прежний заказ order={}", previous.orderId)
             return PlacedOrder(details(checkNotNull(orders.find(previous.orderId))), replayed = true)
         }
@@ -83,6 +88,7 @@ class OrderService(
         events.statusChanged(order)
         history.add(orderId, order.status)
         log.info("Заказ создан order={} status={} total={} user={}", orderId, order.status, order.total, user.id)
+        metrics.orderCreated(user)
         recordEvidence(items, coupon, totals, repeatedKey = previous != null)
         return PlacedOrder(details(order), replayed = false)
     }
@@ -110,11 +116,14 @@ class OrderService(
     fun pay(user: User, orderId: Long, cardNumber: String): OrderDetails {
         val order = ownForUpdate(user, orderId)
         if (order.status != OrderStatus.NEW) throw invalidTransition(order.status, OrderStatus.PAID)
+        logCharge(orderId, cardNumber)
         if (cardNumber != ACCEPTED_CARD) {
+            metrics.paymentDeclined()
             log.info("Банк отклонил оплату order={}", orderId)
             events.paymentDeclined(order)
             throw ApiException(HttpStatus.PAYMENT_REQUIRED, "PAYMENT_DECLINED", "Банк отклонил оплату")
         }
+        metrics.paymentAccepted()
         return changeStatus(order, OrderStatus.PAID)
     }
 
@@ -155,6 +164,12 @@ class OrderService(
         }
         // Дефект: статус меняется, но подписчики потока об этом не узнают
         changeStatus(order, OrderStatus.DELIVERED, visibleInStream = !lab.isFaultOn(RealtimeFaults.COURIER_NOT_STREAMED))
+    }
+
+    private fun logCharge(orderId: Long, cardNumber: String) {
+        if (!lab.isFaultOn(ObservabilityFaults.CARD_IN_LOG)) return log.info("Отправляем оплату в банк order={}", orderId)
+        // Дефект: отладочная строка с секретами осталась в рабочем логе
+        log.info("Отправляем оплату в банк order={} card={} terminalKey={}", orderId, cardNumber, lab.flag(FlagName.CHATTY_LOG) ?: "tk_test_0000")
     }
 
     /** Часть денег могла уже вернуть бухгалтерия. */

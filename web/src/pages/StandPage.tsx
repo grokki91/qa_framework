@@ -29,6 +29,9 @@ export function StandPage() {
             <tr><th scope="row">Kafka</th><td><code>{links?.kafka}</code>, <ToolLink to="kafkaConsole">веб-консоль</ToolLink></td></tr>
             <tr><th scope="row">RabbitMQ</th><td><code>{links?.rabbit}</code>, <ToolLink to="rabbitConsole">веб-консоль</ToolLink>, логин и пароль <code>qa</code></td></tr>
             <tr><th scope="row">PostgreSQL</th><td><code>{links?.postgres}</code>, база <code>shop</code>, логин и пароль <code>shop</code>. Таблицы доставки — в схеме <code>delivery</code></td></tr>
+            <tr><th scope="row">Логи</th><td><ToolLink to="shop" path="/actuator/logfile">магазин</ToolLink>, <ToolLink to="delivery" path="/actuator/logfile">доставка</ToolLink></td></tr>
+            <tr><th scope="row">Метрики</th><td><ToolLink to="shop" path="/actuator/prometheus">магазин</ToolLink>, <ToolLink to="delivery" path="/actuator/prometheus">доставка</ToolLink></td></tr>
+            <tr><th scope="row">Наблюдаемость</th><td><ToolLink to="grafana">Grafana</ToolLink>, <ToolLink to="prometheus">Prometheus</ToolLink>, <ToolLink to="jaeger">Jaeger</ToolLink>. Запускаются отдельно, команда ниже</td></tr>
             <tr><th scope="row">Toxiproxy</th><td><code>{links?.toxiproxy}</code>, управляет связями между сервисами</td></tr>
             <tr><th scope="row">Postman</th><td>файл <code>postman/qa-polygon.postman_collection.json</code></td></tr>
           </tbody>
@@ -49,6 +52,12 @@ export function StandPage() {
           </tbody>
         </table>
         <p className="muted">Недоставленное лежит в топиках с окончанием <code>.dlt</code> и очередях с окончанием <code>.dlq</code>.</p>
+      </section>
+
+      <section>
+        <h2>Графики и трассировка</h2>
+        <p>Grafana, Prometheus и Jaeger нужны не всегда, поэтому вместе со стендом не запускаются. Команда из корня проекта:</p>
+        <Command>docker compose --profile observability up -d --wait</Command>
       </section>
 
       <section>

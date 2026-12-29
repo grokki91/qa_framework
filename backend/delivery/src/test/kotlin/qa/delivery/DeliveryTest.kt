@@ -33,6 +33,7 @@ import org.springframework.web.server.ResponseStatusException
 import qa.lab.core.EvidenceType
 import qa.lab.core.LabBus
 import qa.lab.core.MessagingFaults
+import qa.lab.core.ObservabilityFaults
 import qa.lab.core.Rabbit
 import qa.lab.core.RealtimeFaults
 import qa.lab.core.ResilienceFaults
@@ -44,6 +45,7 @@ import java.net.ConnectException
 import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.TimeUnit
+import kotlin.system.measureTimeMillis
 
 @TestConfiguration(proxyBeanMethods = false)
 class TestInfrastructure {
@@ -174,11 +176,16 @@ class DeliveryTest {
             assertThat(controller.get(3).body!!.status).isEqualTo(DeliveryStatus.IN_TRANSIT)
             assertThatThrownBy { controller.get(999_999) }.isInstanceOf(ResponseStatusException::class.java).hasMessageContaining("404")
         },
+        ObservabilityFaults.SLOW_STEP to {
+            controller.get(3)
+            val times = List(3) { measureTimeMillis { assertThat(controller.get(3).body!!.ahead).isZero() } }
+            assertThat(times.min()).isLessThan(300)
+        },
     )
 
     @Test
     fun `у каждого дефекта доставки есть эталонная проверка`() {
-        assertThat(probes.keys).isEqualTo(MessagingFaults.DELIVERY + RealtimeFaults.DELIVERY + ResilienceFaults.DELIVERY)
+        assertThat(probes.keys).isEqualTo(MessagingFaults.DELIVERY + RealtimeFaults.DELIVERY + ResilienceFaults.DELIVERY + ObservabilityFaults.DELIVERY)
     }
 
     @TestFactory

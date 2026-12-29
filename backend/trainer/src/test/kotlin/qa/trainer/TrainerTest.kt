@@ -20,15 +20,18 @@ import org.springframework.web.server.ResponseStatusException
 import org.testcontainers.containers.GenericContainer
 import org.testcontainers.postgresql.PostgreSQLContainer
 import qa.lab.core.AppFaults
+import qa.lab.core.DatabaseFaults
 import qa.lab.core.EvidenceType
 import qa.lab.core.FlagName
 import qa.lab.core.LabBus
 import qa.lab.core.MessagingFaults
+import qa.lab.core.ObservabilityFaults
 import qa.lab.core.ProtocolFaults
 import qa.lab.core.RealtimeFaults
 import qa.lab.core.ResilienceFaults
 import qa.lab.core.SecurityFaults
 import qa.lab.core.ShopFaults
+import qa.lab.core.StandConditions
 import java.net.InetSocketAddress
 import java.time.Duration
 import java.util.concurrent.atomic.AtomicInteger
@@ -71,9 +74,11 @@ class TrainerTest {
     @Test
     fun `в каждом разделе есть задания всех типов, и ни одно не выдаёт решение заранее`() {
         assertThat(catalog.challenges.groupingBy { it.section }.eachCount())
-            .isEqualTo(mapOf(Section.REST to 10, Section.MESSAGING to 8, Section.PROTOCOLS to 8, Section.REALTIME to 7, Section.MOBILE to 6, Section.RESILIENCE to 8, Section.SECURITY to 11))
+            .isEqualTo(mapOf(Section.REST to 10, Section.MESSAGING to 8, Section.PROTOCOLS to 8, Section.REALTIME to 7, Section.MOBILE to 6, Section.RESILIENCE to 8, Section.SECURITY to 11, Section.DATABASE to 7, Section.OBSERVABILITY to 7, Section.FLAKY to 5))
         // В приложении прятать флаг негде: у раздела Android таких заданий нет
-        for (section in Section.entries - Section.MOBILE) {
+        // А нестабильные тесты проверяются только прогоном
+        assertThat(catalog.challenges.filter { it.section == Section.FLAKY }).allMatch { it.check.type == CheckType.AUTOTEST && it.rehearsals.size > 1 }
+        for (section in Section.entries - Section.MOBILE - Section.FLAKY) {
             assertThat(catalog.challenges.filter { it.section == section }.map { it.check.type }).contains(*CheckType.entries.toTypedArray())
         }
         catalog.challenges.forEach {
@@ -202,11 +207,33 @@ class TrainerTest {
         assertThat(runs.start(null, Section.REALTIME).steps).isEqualTo(RealtimeFaults.ALL.size + 2)
         assertThat(runs.start(null, Section.RESILIENCE).steps).isEqualTo(ResilienceFaults.ALL.size + 2)
         assertThat(runs.start(null, Section.SECURITY).steps).isEqualTo(SecurityFaults.ALL.size + 2)
+        assertThat(runs.start(null, Section.DATABASE).steps).isEqualTo(DatabaseFaults.ALL.size + 2)
+        assertThat(runs.start(null, Section.OBSERVABILITY).steps).isEqualTo(ObservabilityFaults.ALL.size + 2)
+        assertThatThrownBy { runs.start(null, Section.FLAKY) }.isInstanceOf(ResponseStatusException::class.java)
+        assertThatThrownBy { hunts.start(1, Section.FLAKY) }.isInstanceOf(ResponseStatusException::class.java)
         assertThat(runs.start(null, Section.MOBILE).steps).isEqualTo(AppFaults.ALL.size + 2)
         repeat(5) {
             hunts.start(5, Section.MESSAGING)
             assertThat(MessagingFaults.ALL).containsAll(bus.activeFaults())
         }
+    }
+
+    @Test
+    fun `нестабильный тест проверяется в разных условиях, а дефект — в обычных`() {
+        val slow = StandConditions.SLOW_EVENTS
+        val seen = mutableListOf<Pair<Boolean, Boolean>>()
+        val fixed = runs.start("sleepy-test")
+        val labels = drive(fixed.id) { active -> seen += bus.isConditionOn(slow) to active.isNotEmpty(); active.size }
+        assertThat(seen).containsExactly(false to false, true to false, false to false, true to false, false to true, false to false)
+        assertThat(labels.first()).isEqualTo("Исправная версия, прогон 1")
+        assertThat(labels.takeLast(2)).containsExactly("Вариант 1", "Исправная версия, прогон 5")
+        assertThat(challenges.view("sleepy-test").summary.status).isEqualTo(ChallengeStatus.SOLVED)
+
+        val asleep = runs.start("sleepy-test")
+        drive(asleep.id) { if (bus.isConditionOn(slow)) 1 else 0 }
+        assertThat(runs.view(asleep.id).status).isEqualTo(TestRunStatus.INVALID)
+        assertThat(runs.view(asleep.id).message).contains("при повторе")
+        assertThat(bus.isConditionOn(slow)).isFalse()
     }
 
     @Test
@@ -348,9 +375,11 @@ class TrainerTest {
         jdbc.sql("UPDATE exams SET expires_at = now() - interval '1 second' WHERE id = :id").param("id", examId).update()
     }
 
-    private fun drive(runId: Long, exitCode: (Set<String>) -> Int) {
-        while (runner.next(runId) != "DONE") runs.recordResult(runId, exitCode(bus.activeFaults()))
-    }
+    /** @return названия вариантов по порядку */
+    private fun drive(runId: Long, exitCode: (Set<String>) -> Int): List<String> =
+        generateSequence { runner.next(runId).takeIf { it != "DONE" } }
+            .map { step -> step.substringAfterLast('|').also { runs.recordResult(runId, exitCode(bus.activeFaults())) } }
+            .toList()
 
     companion object {
         private val resets = AtomicInteger()

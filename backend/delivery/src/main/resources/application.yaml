@@ -19,8 +19,11 @@ spring:
     bootstrap-servers: ${KAFKA_BOOTSTRAP:localhost:9092}
     consumer:
       auto-offset-reset: earliest
+    template:
+      observation-enabled: true
     listener:
       missing-topics-fatal: false
+      observation-enabled: true
   rabbitmq:
     host: ${RABBIT_HOST:localhost}
     port: ${RABBIT_PORT:5672}
@@ -30,17 +33,31 @@ spring:
     requested-heartbeat: 10s
     connection-timeout: 5s
     channel-rpc-timeout: 5s
+    template:
+      observation-enabled: true
+    listener:
+      simple:
+        observation-enabled: true
   mvc:
     problemdetails:
       enabled: true
 
 logging:
+  file:
+    # Нужен для /actuator/logfile
+    name: ${LOG_FILE:}
+  logback:
+    rollingpolicy:
+      max-history: 1
+      total-size-cap: 20MB
   pattern:
-    # Сквозной номер действия есть в каждой строке: см. Correlation
-    correlation: "[%X{correlationId:-}] "
+    # Сквозной номер действия есть в каждой строке: см. Correlation. За ним — номер трассировки для Jaeger
+    correlation: "[%X{correlationId:-}] [%X{traceId:-}] "
   level:
     # Клиент Kafka подробно описывает себя при каждом подключении и заслоняет события заказа
     org.apache.kafka: warn
+    # Не жаловаться каждые несколько секунд, если Jaeger не запущен
+    io.opentelemetry.exporter: off
 
 server:
   port: ${PORT:8082}
@@ -50,7 +67,28 @@ management:
   endpoints:
     web:
       exposure:
-        include: health
+        # Стенд открыт только на этом компьютере, поэтому метрики и лог доступны без токена
+        include: health,prometheus,logfile
+  tracing:
+    sampling:
+      # На учебном стенде нужны все запросы, а не каждый десятый
+      probability: 1.0
+  opentelemetry:
+    tracing:
+      export:
+        otlp:
+          # Jaeger запускается отдельно (профиль observability). Пока его нет, данные просто теряются
+          endpoint: ${OTLP_ENDPOINT:http://localhost:4318/v1/traces}
+  otlp:
+    metrics:
+      export:
+        # Метрики забирает Prometheus
+        enabled: false
+  observations:
+    enable:
+      # Фоновые задачи и фильтры безопасности заслонили бы запросы
+      tasks.scheduled: false
+      spring.security: false
   health:
     rabbit:
       # Обрыв связи с RabbitMQ — учебная ситуация: сервис обязан её пережить, а не считаться упавшим

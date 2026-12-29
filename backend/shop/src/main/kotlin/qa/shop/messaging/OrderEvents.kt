@@ -1,5 +1,6 @@
 package qa.shop.messaging
 
+import io.micrometer.tracing.Tracer
 import org.apache.kafka.clients.producer.ProducerRecord
 import org.apache.kafka.clients.producer.RecordMetadata
 import org.slf4j.LoggerFactory
@@ -18,7 +19,9 @@ import qa.lab.core.FlagName
 import qa.lab.core.LabBus
 import qa.lab.core.MessageHeaders
 import qa.lab.core.MessagingFaults
+import qa.lab.core.ObservabilityFaults
 import qa.lab.core.ResilienceFaults
+import qa.lab.core.StandConditions
 import qa.lab.core.Topics
 import qa.lab.core.list
 import qa.lab.core.one
@@ -58,6 +61,7 @@ class OrderEvents(
     private val jdbc: JdbcClient,
     private val lab: LabBus,
     private val mapper: ObjectMapper,
+    private val tracer: Tracer,
     transactions: PlatformTransactionManager,
 ) {
     private data class Contacts(val email: String, val phone: String?)
@@ -91,15 +95,22 @@ class OrderEvents(
         )
         jdbc.sql(
             """
-            INSERT INTO outbox (order_id, sequence, event_id, event_type, payload, debug, correlation_id)
-            VALUES (:orderId, :sequence, :eventId, :type, :payload, :debug, :correlationId)
+            INSERT INTO outbox (order_id, sequence, event_id, event_type, payload, debug, correlation_id, trace_parent)
+            VALUES (:orderId, :sequence, :eventId, :type, :payload, :debug, :correlationId, :traceParent)
             """
         )
             .param("orderId", order.id).param("sequence", sequence).param("eventId", event.eventId)
             .param("type", event.eventType).param("payload", payload(event)).param("debug", debug)
-            .param("correlationId", Correlation.current())
+            // Дефект: номер действия не сохранён, и доставка придумает новый
+            .param("correlationId", if (lab.isFaultOn(ObservabilityFaults.CORRELATION_LOST)) null else Correlation.current())
+            // Дефект: трассировка обрывается на outbox, и доставка начинает новую
+            .param("traceParent", if (lab.isFaultOn(ObservabilityFaults.TRACE_TORN)) null else traceParent())
             .update()
     }
+
+    /** Текущий шаг трассировки в формате W3C. Событие уходит из другого потока, поэтому шаг ждёт вместе с ним. */
+    private fun traceParent(): String? =
+        tracer.currentSpan()?.context()?.let { "00-${it.traceId()}-${it.spanId()}-${if (it.sampled() == false) "00" else "01"}" }
 
     private fun payload(event: OrderEvent): String {
         if (!lab.isFaultOn(ResilienceFaults.EVENT_TIME)) return mapper.writeValueAsString(event)
@@ -124,13 +135,14 @@ class OutboxPublisher(private val jdbc: JdbcClient, private val kafka: KafkaTemp
 
     private data class Row(
         val id: Long, val orderId: Long, val sequence: Int, val eventId: UUID, val eventType: String, val payload: String, val debug: String?,
-        val correlationId: String?,
+        val correlationId: String?, val traceParent: String?,
     )
 
     @Scheduled(fixedDelayString = "\${shop.outbox.interval}")
     @Transactional
     fun publish() {
-        val rows = jdbc.sql("SELECT * FROM outbox ORDER BY id LIMIT 100 FOR UPDATE").list<Row>()
+        val rows = jdbc.sql("SELECT * FROM outbox WHERE created_at <= now() - make_interval(secs => :delay) ORDER BY id LIMIT 100 FOR UPDATE")
+            .param("delay", if (lab.isConditionOn(StandConditions.SLOW_EVENTS)) SLOW_SECONDS else 0.0).list<Row>()
         if (rows.isEmpty()) return
 
         try {
@@ -154,6 +166,7 @@ class OutboxPublisher(private val jdbc: JdbcClient, private val kafka: KafkaTemp
             }
         record.headers().add(MessageHeaders.EVENT_TYPE, row.eventType.toByteArray())
         row.debug?.let { record.headers().add("debug-trace", it.toByteArray()) }
+        row.traceParent?.let { record.headers().add(MessageHeaders.TRACE_PARENT, it.toByteArray()) }
         return record.withCorrelation(row.correlationId)
     }
 
@@ -166,5 +179,6 @@ class OutboxPublisher(private val jdbc: JdbcClient, private val kafka: KafkaTemp
 
     private companion object {
         const val ORDERS_PARTITIONS = 3
+        const val SLOW_SECONDS = 4.0
     }
 }

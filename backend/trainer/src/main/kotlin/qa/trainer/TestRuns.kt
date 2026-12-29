@@ -65,7 +65,7 @@ class TestRunService(
     )
 
     private data class StepRow(
-        val position: Int, val faultId: String?, val exitCode: Int?,
+        val position: Int, val faultId: String?, val conditions: String, val exitCode: Int?,
         val startedAt: OffsetDateTime?, val finishedAt: OffsetDateTime?,
     )
 
@@ -74,14 +74,14 @@ class TestRunService(
 
     @Transactional
     fun start(challengeId: String?, section: Section? = null): Started {
-        val faultIds = if (challengeId == null) {
-            catalog.faultIds(section).shuffled(SecureRandom())
+        val challenge = challengeId?.let(challenges::find)
+        val faultIds = if (challenge == null) {
+            catalog.faultIds(section).shuffled(SecureRandom()).ifEmpty { throw badRequest("В разделе $section нет своих дефектов, запускайте его задания по одному") }
         } else {
-            val challenge = challenges.find(challengeId)
             if (challenge.check.type != CheckType.AUTOTEST) throw badRequest("Задание $challengeId проверяется не автотестами")
             challenge.faults.toList()
         }
-        return start(faultIds, challengeId, examId = null)
+        return start(faultIds, challengeId, examId = null, challenge?.rehearsals ?: listOf(emptySet()))
     }
 
     /** Вторая часть экзамена: по два дефекта из пяти случайных разделов. */
@@ -93,13 +93,18 @@ class TestRunService(
         return start(catalog.randomFaultIds(ExamService.SECTIONS, ExamService.TESTS_PER_SECTION).shuffled(SecureRandom()), challengeId = null, exam.id)
     }
 
-    private fun start(faultIds: List<String>, challengeId: String?, examId: Long?): Started {
-        val steps = listOf(null) + faultIds + listOf(null)
+    private data class Plan(val faultId: String?, val conditions: Set<String> = emptySet())
+
+    private fun start(
+        faultIds: List<String>, challengeId: String?, examId: Long?, rehearsals: List<Set<String>> = listOf(emptySet()),
+    ): Started {
+        val steps = rehearsals.map { Plan(null, it) } + faultIds.map { Plan(it) } + Plan(null)
         val id = jdbc.sql("INSERT INTO test_runs (challenge_id, exam_id) VALUES (:challenge, :exam) RETURNING id")
             .param("challenge", challengeId).param("exam", examId).one<Long>()
-        steps.forEachIndexed { index, faultId ->
-            jdbc.sql("INSERT INTO test_run_steps (run_id, position, fault_id) VALUES (:run, :position, :fault)")
-                .param("run", id).param("position", index + 1).param("fault", faultId).update()
+        steps.forEachIndexed { index, step ->
+            jdbc.sql("INSERT INTO test_run_steps (run_id, position, fault_id, conditions) VALUES (:run, :position, :fault, :conditions)")
+                .param("run", id).param("position", index + 1).param("fault", step.faultId)
+                .param("conditions", step.conditions.joinToString(",")).update()
         }
         lab.activate(LabMode.TEST_RUN, id.toString())
         return Started(id, steps.size)
@@ -113,10 +118,10 @@ class TestRunService(
 
         val steps = steps(id)
         val step = steps.firstOrNull { it.exitCode == null } ?: return null
-        lab.activate(LabMode.TEST_RUN, id.toString(), setOfNotNull(step.faultId))
+        lab.activate(LabMode.TEST_RUN, id.toString(), setOfNotNull(step.faultId), conditions = step.conditions.toIds())
         jdbc.sql("UPDATE test_run_steps SET started_at = now() WHERE run_id = :id AND position = :position")
             .param("id", id).param("position", step.position).update()
-        return NextStep(step.position, steps.size, label(step))
+        return NextStep(step.position, steps.size, label(step, steps))
     }
 
     @Transactional
@@ -162,7 +167,7 @@ class TestRunService(
             val fault = step.faultId?.let(catalog::fault)
             val checked = step.exitCode != null
             TestRunVariant(
-                label(step), fault == null, fault?.area?.takeIf { checked }, step.failed().takeIf { checked },
+                label(step, steps), fault == null, fault?.area?.takeIf { checked }, step.failed().takeIf { checked },
                 if (step.startedAt != null && step.finishedAt != null) Duration.between(step.startedAt, step.finishedAt).toSeconds() else null,
                 fault.takeIf { step.failed() },
             )
@@ -186,7 +191,15 @@ class TestRunService(
         }
     }
 
-    private fun label(step: StepRow) = if (step.faultId == null) "Исправная версия" else "Вариант ${step.position - 1}"
+    /** TestLab узнаёт исправную версию по первому слову. */
+    private fun label(step: StepRow, steps: List<StepRow>): String {
+        val number = steps.count { (it.faultId == null) == (step.faultId == null) && it.position <= step.position }
+        return when {
+            step.faultId != null -> "Вариант $number"
+            steps.count { it.faultId == null } > USUAL_BASELINES -> "Исправная версия, прогон $number"
+            else -> "Исправная версия"
+        }
+    }
 
     private fun StepRow.failed() = exitCode != null && exitCode != 0
 
@@ -194,8 +207,13 @@ class TestRunService(
         jdbc.sql("SELECT * FROM test_runs WHERE id = :id").param("id", id).oneOrNull<RunRow>() ?: throw notFound("Прогон $id не найден")
 
     private fun steps(id: Long): List<StepRow> =
-        jdbc.sql("SELECT position, fault_id, exit_code, started_at, finished_at FROM test_run_steps WHERE run_id = :id ORDER BY position")
+        jdbc.sql("SELECT position, fault_id, conditions, exit_code, started_at, finished_at FROM test_run_steps WHERE run_id = :id ORDER BY position")
             .param("id", id).list<StepRow>()
+
+    private companion object {
+        /** Первый и последний прогон. Больше бывает только у заданий с репетициями. */
+        const val USUAL_BASELINES = 2
+    }
 }
 
 @RestController

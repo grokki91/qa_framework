@@ -1,0 +1,14 @@
+# Сработавшие оповещения видны в Prometheus на странице /alerts
+groups:
+  - name: shop
+    rules:
+      - alert: EventsStuck
+        expr: shop_outbox_pending > 0
+        for: 5s
+        annotations:
+          summary: События заказов не уходят в Kafka
+      - alert: ServiceDown
+        expr: up == 0
+        for: 5s
+        annotations:
+          summary: Сервис {{ $labels.job }} не отвечает

@@ -1,5 +1,6 @@
 package qa.shop.orders
 
+import io.micrometer.observation.ObservationRegistry
 import io.swagger.v3.oas.annotations.media.Schema
 import io.swagger.v3.oas.annotations.tags.Tag
 import org.slf4j.LoggerFactory
@@ -19,6 +20,7 @@ import org.springframework.web.client.body
 import qa.lab.core.Correlation
 import qa.lab.core.FlagName
 import qa.lab.core.LabBus
+import qa.lab.core.ObservabilityFaults
 import qa.lab.core.ResilienceFaults
 import qa.shop.common.DebugDumpException
 import qa.shop.config.Secured
@@ -45,7 +47,11 @@ data class TrackingResponse(
 
 /** Клиент сервиса доставки. Что магазин ждёт в ответе, записано в `contracts/shop-delivery.pact.json`. */
 @Component
-class DeliveryClient(private val properties: ShopProperties, private val lab: LabBus) {
+class DeliveryClient(
+    private val properties: ShopProperties,
+    private val lab: LabBus,
+    private val observations: ObservationRegistry,
+) {
 
     private class Answer(val status: String?, val updatedAt: OffsetDateTime?)
 
@@ -70,6 +76,8 @@ class DeliveryClient(private val properties: ShopProperties, private val lab: La
     private fun client(timeout: Duration): RestClient {
         val http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(timeout).build()
         return RestClient.builder().baseUrl(properties.delivery.url)
+            // Передаёт доставке заголовок traceparent
+            .observationRegistry(observations)
             .requestFactory(JdkClientHttpRequestFactory(http).apply { setReadTimeout(timeout) })
             .build()
     }
@@ -97,7 +105,8 @@ class TrackingService(
         return try {
             TrackingResponse(order.id, order.status, deliveries.find(orderId)?.let(::published), deliveryAvailable = true)
         } catch (e: RestClientException) {
-            log.warn("Доставка не ответила по заказу {}: {}", orderId, e.message)
+            // Дефект: покупателю честно показано, что данных нет, а дежурный об этом не узнает
+            if (!lab.isFaultOn(ObservabilityFaults.SILENT_FAILURE)) log.warn("Доставка не ответила order={}: {}", orderId, e.message)
             if (lab.isFaultOn(ResilienceFaults.NO_FALLBACK)) throw upstreamFailure(e)
             TrackingResponse(order.id, order.status, delivery = null, deliveryAvailable = false)
         }

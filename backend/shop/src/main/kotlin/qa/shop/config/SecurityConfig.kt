@@ -53,7 +53,7 @@ class SecurityConfig(private val lab: LabBus) {
                 // Здесь доступ проверяется внутри: GraphQL, SOAP и чат сообщают об отказе по-своему
                 it.requestMatchers("/graphql", "/graphiql", "/ws/**", "/chat").permitAll()
                 it.requestMatchers("/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**", "/v3/api-docs.yaml").permitAll()
-                it.requestMatchers("/actuator/health", "/internal/lab/**", "/error").permitAll()
+                it.requestMatchers("/actuator/health", "/actuator/prometheus", "/actuator/logfile", "/internal/lab/**", "/error").permitAll()
                 it.anyRequest().authenticated()
             }
             .oauth2ResourceServer {

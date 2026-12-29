@@ -48,8 +48,9 @@ export function ChallengePage() {
             <h2>Проверка</h2>
             <p>{howChecked[c.checkType]}</p>
             {(c.checkType === 'FLAG' || c.checkType === 'ANSWER') && <AnswerForm id={c.id} onSolved={reload} />}
+            {c.section === 'FLAKY' && <p>Тест лежит в папке <code>flaky</code>, команду запускайте оттуда.</p>}
             {c.checkType === 'AUTOTEST' && (
-              <Command>{`java ../tools/TestLab.java --challenge ${c.id} -- ./gradlew test`}</Command>
+              <Command>{`java ../tools/TestLab.java --challenge ${c.id} -- ${data.command ?? './gradlew test'}`}</Command>
             )}
           </section>
           {data.breakdown && (
@@ -89,6 +90,14 @@ export function ChallengePage() {
                 <>
                   <ToolLink to="delivery" path="/swagger-ui.html">Swagger доставки</ToolLink>
                   <ToolLink to="kafkaConsole">Консоль Kafka</ToolLink>
+                </>
+              )}
+              {c.section === 'OBSERVABILITY' && (
+                <>
+                  <ToolLink to="shop" path="/actuator/prometheus">Метрики магазина</ToolLink>
+                  <ToolLink to="shop" path="/actuator/logfile">Лог магазина</ToolLink>
+                  <ToolLink to="delivery" path="/actuator/prometheus">Метрики доставки</ToolLink>
+                  <ToolLink to="delivery" path="/actuator/logfile">Лог доставки</ToolLink>
                 </>
               )}
               <Link to="/stand">Учётные записи и адреса</Link>

@@ -1,5 +1,7 @@
 package qa.delivery
 
+import io.micrometer.observation.Observation
+import io.micrometer.observation.ObservationRegistry
 import org.apache.kafka.clients.consumer.ConsumerRecord
 import org.apache.kafka.clients.producer.ProducerRecord
 import org.slf4j.LoggerFactory
@@ -25,6 +27,7 @@ import qa.lab.core.EvidenceType
 import qa.lab.core.LabBus
 import qa.lab.core.MessageHeaders
 import qa.lab.core.MessagingFaults
+import qa.lab.core.ObservabilityFaults
 import qa.lab.core.Rabbit
 import qa.lab.core.RealtimeFaults
 import qa.lab.core.ResilienceFaults
@@ -32,6 +35,7 @@ import qa.lab.core.Topics
 import qa.lab.core.WorldGuard
 import qa.lab.core.correlationId
 import qa.lab.core.list
+import qa.lab.core.one
 import qa.lab.core.oneOrNull
 import qa.lab.core.withCorrelation
 import tools.jackson.core.JacksonException
@@ -72,6 +76,10 @@ class DeliveryRepository(private val jdbc: JdbcClient) {
     fun findByStatus(status: DeliveryStatus?): List<Delivery> =
         jdbc.sql("SELECT * FROM deliveries WHERE :status::text IS NULL OR status = :status ORDER BY updated_at DESC, order_id DESC LIMIT 200")
             .param("status", status?.name).list<Delivery>()
+
+    /** Сколько доставок уехало раньше этой и ещё в пути. */
+    fun countAhead(orderId: Long): Int =
+        jdbc.sql("SELECT count(*) FROM deliveries WHERE status = 'IN_TRANSIT' AND order_id < :id").param("id", orderId).one<Int>()
 
     fun findByTask(taskId: UUID): Delivery? =
         jdbc.sql("SELECT * FROM deliveries WHERE task_id = :id").param("id", taskId).oneOrNull<Delivery>()
@@ -195,25 +203,52 @@ class OrderEventsListener(
 
 data class DeliveryResponse(
     val orderId: Long, val status: DeliveryStatus, val address: String, val lastSequence: Int, val courierTaskId: UUID?, val updatedAt: OffsetDateTime,
+    /** Есть только у одной доставки, в списке — null. */
+    val ahead: Int? = null,
 ) {
-    constructor(d: Delivery) : this(d.orderId, d.status, d.address, d.lastSequence, d.taskId, d.updatedAt)
+    constructor(d: Delivery, ahead: Int? = null) : this(d.orderId, d.status, d.address, d.lastSequence, d.taskId, d.updatedAt, ahead)
 }
 
 @RestController
 @RequestMapping("/api/v1/deliveries")
 @Tag(name = "Доставки")
-class DeliveryController(private val deliveries: DeliveryRepository, private val lab: LabBus) {
+class DeliveryController(
+    private val deliveries: DeliveryRepository,
+    private val lab: LabBus,
+    private val observations: ObservationRegistry,
+) {
 
     @GetMapping
     fun search(@RequestParam(required = false) status: DeliveryStatus?): List<DeliveryResponse> =
-        deliveries.findByStatus(status).map(::DeliveryResponse)
+        deliveries.findByStatus(status).map { DeliveryResponse(it) }
 
     @GetMapping("/{orderId}")
     fun get(@PathVariable orderId: Long): ResponseEntity<DeliveryResponse> {
-        val delivery = deliveries.find(orderId)
-        if (delivery != null) return ResponseEntity.ok(DeliveryResponse(delivery))
+        val delivery = step("delivery.find") { deliveries.find(orderId) }
+        if (delivery != null) {
+            val ahead = step("courier.queue") {
+                // Дефект: шаг, на который никто не думает, занимает почти всё время ответа
+                if (lab.isFaultOn(ObservabilityFaults.SLOW_STEP)) Thread.sleep(SLOW_STEP_MS)
+                deliveries.countAhead(orderId)
+            }
+            return ResponseEntity.ok(DeliveryResponse(delivery, ahead))
+        }
         // Дефект: «не найдено» выглядит как успех с пустым телом
         if (lab.isFaultOn(ResilienceFaults.MISSING_DELIVERY)) return ResponseEntity.ok().build()
         throw ResponseStatusException(HttpStatus.NOT_FOUND, "Доставки по заказу $orderId нет")
+    }
+
+    /** Шаг виден в трассировке и в метриках под именем [name]. */
+    private fun <T> step(name: String, action: () -> T): T {
+        val observation = Observation.start(name, observations)
+        try {
+            return observation.openScope().use { action() }
+        } finally {
+            observation.stop()
+        }
+    }
+
+    private companion object {
+        const val SLOW_STEP_MS = 600L
     }
 }

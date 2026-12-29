@@ -4,14 +4,17 @@ import org.springframework.core.io.Resource
 import org.springframework.core.io.support.PathMatchingResourcePatternResolver
 import org.springframework.stereotype.Component
 import qa.lab.core.AppFaults
+import qa.lab.core.DatabaseFaults
 import qa.lab.core.EvidenceType
 import qa.lab.core.FlagName
 import qa.lab.core.MessagingFaults
+import qa.lab.core.ObservabilityFaults
 import qa.lab.core.ProtocolFaults
 import qa.lab.core.RealtimeFaults
 import qa.lab.core.ResilienceFaults
 import qa.lab.core.SecurityFaults
 import qa.lab.core.ShopFaults
+import qa.lab.core.StandConditions
 import tools.jackson.dataformat.yaml.YAMLMapper
 import tools.jackson.module.kotlin.kotlinModule
 import tools.jackson.module.kotlin.readValue
@@ -20,7 +23,12 @@ import java.security.SecureRandom
 data class Requirement(val id: String, val text: String)
 
 /** Раздел тренажёра. По нему делятся задания, охота и прогоны автотестов. */
-enum class Section { REST, MESSAGING, PROTOCOLS, REALTIME, MOBILE, RESILIENCE, SECURITY }
+enum class Section {
+    REST, MESSAGING, PROTOCOLS, REALTIME, MOBILE, RESILIENCE, SECURITY, DATABASE, OBSERVABILITY,
+
+    /** Нестабильные тесты. Своих дефектов и требований нет: здесь чинят не стенд, а сами тесты. */
+    FLAKY,
+}
 
 data class RequirementArea(val section: Section, val area: String, val items: List<Requirement>)
 
@@ -55,6 +63,10 @@ data class Challenge(
     val check: Check,
     val hints: List<String>,
     val solution: String,
+    /** Условия первых прогонов на исправной версии, см. [StandConditions]. Без них прогон один, в обычных условиях. */
+    val rehearsals: List<Set<String>> = listOf(emptySet()),
+    /** Команда запуска тестов, если она отличается от обычной. */
+    val command: String? = null,
 ) {
     val points: Int get() = level * 100
 }
@@ -78,7 +90,7 @@ class LabCatalog {
 
     init {
         val inCode = ShopFaults.ALL + MessagingFaults.ALL + ProtocolFaults.ALL + RealtimeFaults.ALL + AppFaults.ALL +
-            ResilienceFaults.ALL + SecurityFaults.ALL
+            ResilienceFaults.ALL + SecurityFaults.ALL + DatabaseFaults.ALL + ObservabilityFaults.ALL
         val described = faultsById.keys
         require(described == inCode) {
             "faults.yaml не совпадает с кодом: лишние ${described - inCode}, нет ${inCode - described}"
@@ -95,9 +107,9 @@ class LabCatalog {
     fun faultIds(section: Section?): List<String> =
         faults.filter { if (section == null) it.section != Section.MOBILE else it.section == section }.map { it.id }
 
-    /** По [perSection] случайных дефектов из [sections] случайных разделов. Android не участвует. */
+    /** По [perSection] случайных дефектов из [sections] случайных разделов. Android и разделы без дефектов не участвуют. */
     fun randomFaultIds(sections: Int, perSection: Int): List<String> =
-        (Section.entries - Section.MOBILE).shuffled(SecureRandom()).take(sections).flatMap { faultIds(it).shuffled(SecureRandom()).take(perSection) }
+        (Section.entries - Section.MOBILE - Section.FLAKY).shuffled(SecureRandom()).take(sections).flatMap { faultIds(it).shuffled(SecureRandom()).take(perSection) }
 
     fun fault(id: String): Fault = faultsById.getValue(id)
     fun hasFault(id: String): Boolean = id in faultsById
@@ -113,6 +125,7 @@ class LabCatalog {
             CheckType.ANSWER -> !c.check.answer.isNullOrBlank()
             CheckType.AUTOTEST -> true
         }
+        require(c.rehearsals.isNotEmpty() && c.rehearsals.all(StandConditions.ALL::containsAll)) { "${c.id}: неизвестные условия" }
         require(valid) { "${c.id}: неверно описана проверка" }
     }
 

@@ -54,6 +54,9 @@ services:
       RABBIT_CONSOLE_PORT: ${RABBIT_CONSOLE_PORT:-15672}
       GRPC_PORT: ${GRPC_PORT:-9090}
       TOXIPROXY_PORT: ${TOXIPROXY_PORT:-8474}
+      PROMETHEUS_PORT: ${PROMETHEUS_PORT:-9091}
+      GRAFANA_PORT: ${GRAFANA_PORT:-3002}
+      JAEGER_PORT: ${JAEGER_PORT:-16686}
     depends_on:
       postgres:
         condition: service_healthy
@@ -82,6 +85,8 @@ services:
       # Через Toxiproxy: эти связи можно оборвать или замедлить
       KAFKA_BOOTSTRAP: toxiproxy:19093
       DELIVERY_URL: http://toxiproxy:8082
+      LOG_FILE: /tmp/shop.log
+      OTLP_ENDPOINT: http://jaeger:4318/v1/traces
     depends_on:
       postgres:
         condition: service_healthy
@@ -105,6 +110,8 @@ services:
       REDIS_HOST: redis
       KAFKA_BOOTSTRAP: kafka:19092
       RABBIT_HOST: toxiproxy
+      LOG_FILE: /tmp/delivery.log
+      OTLP_ENDPOINT: http://jaeger:4318/v1/traces
     depends_on:
       # Магазин создаёт топики, которые читает доставка
       shop:
@@ -165,6 +172,41 @@ services:
       K6_NO_USAGE_REPORT: "true"
     volumes:
       - ./load:/load:ro
+
+  # Наблюдаемость. Вместе со стендом не запускается: docker compose --profile observability up -d --wait
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    profiles: [observability]
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=1d"]
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9091}:9090"
+    volumes:
+      - ./infra/observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./infra/observability/alerts.yml:/etc/prometheus/alerts.yml:ro
+
+  grafana:
+    image: grafana/grafana:12.0.0
+    profiles: [observability]
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3002}:3000"
+    environment:
+      # Стенд открыт только на этом компьютере, вход не нужен
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Admin
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/provisioning/dashboards/qa-polygon.json
+      # Не отправлять статистику использования наружу
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+    volumes:
+      - ./infra/observability/grafana:/etc/grafana/provisioning:ro
+
+  jaeger:
+    image: jaegertracing/jaeger:2.10.0
+    profiles: [observability]
+    ports:
+      - "127.0.0.1:${JAEGER_PORT:-16686}:16686"
 
   kafka-console:
     image: redpandadata/console:v3.3.2

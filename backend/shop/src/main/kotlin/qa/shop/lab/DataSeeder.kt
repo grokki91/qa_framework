@@ -8,6 +8,7 @@ import org.springframework.transaction.annotation.Transactional
 import org.springframework.transaction.support.TransactionTemplate
 import qa.lab.core.FlagName
 import qa.lab.core.LabBus
+import qa.lab.core.StandConditions
 import qa.lab.core.WorldGuard
 import qa.lab.core.one
 import qa.shop.users.Role
@@ -36,6 +37,8 @@ class DataSeeder(
         if (isEmpty("users")) seed()
         // Стенд обновили с прошлой версии: остальные данные уже есть, отзывов ещё нет
         else if (isEmpty("reviews")) seedReviews()
+        // То же для старых заказов
+        if (isEmpty("legacy_orders")) seedLegacyOrders()
     }
 
     /**
@@ -63,10 +66,12 @@ class DataSeeder(
             TRUNCATE users, refresh_tokens, products, coupons, carts, cart_items, orders, order_items, idempotency_keys,
                      outbox, supplies, reviews, refunds, reservations,
                      order_history, chat_messages,
-                     login_attempts, avatars, shared_orders, partner_keys
+                     login_attempts, avatars, shared_orders, partner_keys,
+                     legacy_orders, archive_orders
             RESTART IDENTITY
             """
         ).update()
+        jdbc.sql("DROP INDEX IF EXISTS archive_orders_email_ix").update()
         seed()
     }
 
@@ -111,6 +116,8 @@ class DataSeeder(
         order(BUYER, "SHIPPED", "Москва, ул. Тестовая, 1", "Оставить у двери", productId = 5, quantity = 2)
         seedReviews()
         seedHistory()
+        seedLegacyOrders()
+        if (lab.isConditionOn(StandConditions.BUSY)) seedNeighbour()
     }
 
     private fun seedHistory() {
@@ -121,6 +128,39 @@ class DataSeeder(
             SELECT id, status, CASE WHEN user_id = :anna THEN :note END FROM orders ORDER BY id
             """
         ).param("anna", ANNA).param("note", "Код от постамата: $key").update()
+    }
+
+    /**
+     * Заказы из старой программы: суммы и время записаны текстом и без часового пояса, как это бывает.
+     * У каждого 97-го нет телефона, и у одного из них в заметке может лежать секрет. Похожие коды есть и у других.
+     */
+    private fun seedLegacyOrders() {
+        jdbc.sql(
+            """
+            INSERT INTO legacy_orders (number, customer_email, phone, amount, ordered_at, state, note)
+            SELECT 'A-' || lpad(n::text, 5, '0'),
+                   'client' || n % 400 || '@old.qa.local',
+                   CASE WHEN n % 97 <> 0 THEN '+7900' || lpad(n::text, 7, '0') END,
+                   translate(to_char((n * 7919 % 900000 + 10000) / 100.0, 'FM999,990.00'), ',.', ' ,'),
+                   timestamp '2023-01-01 00:00' + n * interval '7 hours 13 minutes',
+                   CASE WHEN n % 9 = 0 THEN 'C' ELSE 'D' END,
+                   CASE WHEN n = :lost THEN 'Код выдачи: ' || :flag
+                        WHEN n % 10 = 0 AND n % 97 <> 0 THEN 'Код выдачи: QA{lost-order-' || left(md5(n::text), 12) || '}' END
+              FROM generate_series(1, $LEGACY_ORDERS) n
+            """
+        ).param("lost", LOST_ORDER).param("flag", lab.flag(FlagName.LOST_ORDER) ?: "нет").update()
+    }
+
+    /** Следы другого тестировщика. Всё по правилам, но данные уже не те, что после обычного сброса. */
+    private fun seedNeighbour() {
+        jdbc.sql(
+            """
+            INSERT INTO products (sku, name, category, price, stock)
+            SELECT 'NB-' || n, 'Товар соседа ' || n, 'home', 100 * n, 10 FROM generate_series(1, 3) n
+            """
+        ).update()
+        jdbc.sql("UPDATE products SET stock = 0 WHERE sku = 'LTD-9001'").update()
+        order(ANNA, "PAID", "Казань, ул. Соседская, 5", null, productId = 24, quantity = 1)
     }
 
     private fun isEmpty(table: String) = jdbc.sql("SELECT count(*) FROM $table").one<Long>() == 0L
@@ -161,6 +201,8 @@ class DataSeeder(
     companion object {
         private const val RESET_ATTEMPTS = 20
         private const val LOCK_TIMEOUT = "55P03"
+        private const val LEGACY_ORDERS = 2000
+        private const val LOST_ORDER = 1067
         const val PASSWORD = "Password1"
         val BUYER: UUID = UUID.fromString("00000000-0000-4000-8000-000000000001")
         val ANNA: UUID = UUID.fromString("00000000-0000-4000-8000-000000000002")

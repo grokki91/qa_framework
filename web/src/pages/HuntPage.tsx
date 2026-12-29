@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { api, type Hunt, type Section } from '../api'
-import { ErrorNote, InlineText, PageTitle, formatDate, plural, sections } from '../components'
+import { ErrorNote, InlineText, PageTitle, formatDate, plural, standSections } from '../components'
 import { useAction, useLoad, useStand } from '../hooks'
 
 export function HuntPage() {
@@ -37,7 +37,7 @@ function StartHunt({ onStart }: { onStart: () => Promise<void> }) {
       </fieldset>
       <fieldset className="choice">
         <legend>Где искать</legend>
-        {[{ id: null, title: 'Везде, кроме Android' }, ...sections].map(s => (
+        {[{ id: null, title: 'Везде, кроме Android' }, ...standSections].map(s => (
           <label key={s.title}><input type="radio" name="section" checked={section === s.id} onChange={() => setSection(s.id)} /><span>{s.title}</span></label>
         ))}
       </fieldset>

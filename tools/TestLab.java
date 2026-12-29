@@ -17,6 +17,7 @@ import java.util.List;
  * </pre>
  *
  * Тесты считаются упавшими, если команда завершилась с ненулевым кодом.
+ * Номер прогона лежит в переменной окружения LAB_STEP.
  * Код возврата самой программы: 0 — пойманы все дефекты, 1 — кто-то выжил, 2 — прогон не состоялся.
  */
 public class TestLab {
@@ -28,7 +29,7 @@ public class TestLab {
             Параметры:
               --challenge id   проверить решение одного задания
               --section имя    проверить один раздел: rest, messaging, protocols, realtime,
-                               resilience, security или mobile
+                               resilience, security, database, observability или mobile
               --exam           вторая часть экзамена, который начат в тренажёре
               --trainer url    адрес тренажёра, по умолчанию http://localhost:3000
               --verbose        показывать вывод тестов для каждого варианта
@@ -94,7 +95,7 @@ public class TestLab {
             System.out.flush();
 
             long startedAt = System.nanoTime();
-            int exitCode = execute(baseline);
+            int exitCode = execute(baseline, parts[1]);
             long seconds = (System.nanoTime() - startedAt) / 1_000_000_000;
             String verdict = baseline
                     ? (exitCode == 0 ? "тесты зелёные" : "тесты упали")
@@ -113,8 +114,9 @@ public class TestLab {
     }
 
     /** Вывод исправной версии показывается, только если тесты на ней упали: это нужно чинить в первую очередь. */
-    private int execute(boolean baseline) throws IOException, InterruptedException {
+    private int execute(boolean baseline, String step) throws IOException, InterruptedException {
         ProcessBuilder builder = new ProcessBuilder(platformCommand()).redirectErrorStream(true);
+        builder.environment().put("LAB_STEP", step);
         if (verbose) builder.inheritIO();
         current = builder.start();
         String output = verbose ? "" : new String(current.getInputStream().readAllBytes());

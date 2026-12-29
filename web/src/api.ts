@@ -2,7 +2,7 @@ export type CheckType = 'EVIDENCE' | 'FLAG' | 'ANSWER' | 'AUTOTEST'
 export type ChallengeStatus = 'NEW' | 'IN_PROGRESS' | 'SOLVED' | 'GAVE_UP'
 export type LabMode = 'CLEAN' | 'FREE' | 'CHALLENGE' | 'HUNT' | 'TEST_RUN' | 'EXAM'
 
-export type Section = 'REST' | 'MESSAGING' | 'PROTOCOLS' | 'REALTIME' | 'MOBILE' | 'RESILIENCE' | 'SECURITY'
+export type Section = 'REST' | 'MESSAGING' | 'PROTOCOLS' | 'REALTIME' | 'MOBILE' | 'RESILIENCE' | 'SECURITY' | 'DATABASE' | 'OBSERVABILITY' | 'FLAKY'
 
 export interface Links {
   storefront: string
@@ -15,6 +15,9 @@ export interface Links {
   grpc: string
   postgres: string
   toxiproxy: string
+  prometheus: string
+  grafana: string
+  jaeger: string
 }
 
 export interface Stand {
@@ -56,6 +59,8 @@ export interface Challenge {
   goal: string
   hintsTotal: number
   hints: string[]
+  /** null — обычная команда стартового проекта. */
+  command: string | null
   breakdown: { solution: string; faults: Fault[] } | null
 }
 

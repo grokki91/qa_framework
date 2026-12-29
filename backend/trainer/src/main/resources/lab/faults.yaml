@@ -539,3 +539,105 @@
   requirement: SEC-14
   title: Ответы API может читать любой сайт
   explanation: "Сервер повторяет в `Access-Control-Allow-Origin` то, что прислал браузер. Проверка на своём сайте этого не покажет: нужен чужой `Origin`."
+- section: DATABASE
+  id: db.migration-rows-lost
+  area: "Перенос старых заказов"
+  requirement: DB-1
+  title: "Заказы без телефона не переносятся"
+  explanation: "В условии переноса стоит `phone <> ''`. Для `NULL` такое сравнение не истинно, и строка пропадает без ошибки."
+- section: DATABASE
+  id: db.migration-amount-truncated
+  area: "Перенос старых заказов"
+  requirement: DB-2
+  title: "Копейки отбрасываются"
+  explanation: "Из текста `1 234,50` берётся только часть до запятой. Число строк совпадает, а сумма — нет."
+- section: DATABASE
+  id: db.migration-time-shifted
+  area: "Перенос старых заказов"
+  requirement: DB-3
+  title: "Московское время принято за UTC"
+  explanation: "Все заказы сдвинуты на три часа. На глаз даты правдоподобны, но у ночных заказов меняется день."
+- section: DATABASE
+  id: db.migration-rerun-duplicates
+  area: "Перенос старых заказов"
+  requirement: DB-4
+  title: "Повторный перенос удваивает архив"
+  explanation: "Перенос только добавляет строки и не проверяет, что они уже есть. Первый запуск проходит идеально."
+- section: DATABASE
+  id: db.index-missing
+  area: "Перенос старых заказов"
+  requirement: DB-5
+  title: "Индекс не перенесён"
+  explanation: "Данные верны, поиск работает, но база читает таблицу целиком. На маленькой таблице этого не видно по времени, видно только в плане запроса."
+- section: DATABASE
+  id: db.report-fanout
+  area: "Отчёты и транзакции"
+  requirement: DB-6
+  title: "Выручка умножается на число товаров в заказе"
+  explanation: "Заказы соединены со строками, и `total` повторяется в каждой строке. Для заказов с одним товаром отчёт верен."
+- section: DATABASE
+  id: db.report-null-coupon
+  area: "Отчёты и транзакции"
+  requirement: DB-7
+  title: "Заказы без купона исчезают из отчёта"
+  explanation: "Фильтр `coupon_code <> ''` убирает и пустые строки, и `NULL`. Строки отчёта верны каждая по отдельности, не сходится только сумма."
+- section: DATABASE
+  id: db.partial-update
+  area: "Отчёты и транзакции"
+  requirement: DB-8
+  title: "Прайс-лист применяется наполовину"
+  explanation: "Цены сохраняются по одной, без общей транзакции. Ответ — ошибка, а часть цен уже новая."
+- section: OBSERVABILITY
+  id: obs.order-counted-twice
+  area: "Метрики"
+  requirement: OBS-1
+  title: "Повтор запроса считается новым заказом"
+  explanation: "Счётчик увеличивается до проверки ключа идемпотентности. Заказов в базе меньше, чем на графике."
+- section: OBSERVABILITY
+  id: obs.decline-counted-as-paid
+  area: "Метрики"
+  requirement: OBS-2
+  title: "Отказы банка считаются успешными оплатами"
+  explanation: "Метка `result` всегда `paid`. На графике всё хорошо, даже если банк отклоняет каждую оплату."
+- section: OBSERVABILITY
+  id: obs.label-per-customer
+  area: "Метрики"
+  requirement: OBS-3
+  title: "У каждого покупателя свой временной ряд"
+  explanation: "В метке `customer` лежит email. Каждый новый покупатель занимает память Prometheus навсегда, а личные данные попадают в мониторинг."
+- section: OBSERVABILITY
+  id: obs.outbox-gauge-stuck
+  area: "Метрики"
+  requirement: OBS-4
+  title: "Очередь событий всегда выглядит пустой"
+  explanation: "Показатель равен 0, даже когда Kafka недоступна. Оповещение по нему не сработает никогда."
+- section: OBSERVABILITY
+  id: obs.correlation-lost
+  area: "Сквозной номер действия"
+  requirement: LOG-2
+  title: "Номер действия теряется по дороге в Kafka"
+  explanation: "Номер не сохраняется вместе с событием. Доставка придумывает новый, и поиск по логам обрывается на границе сервисов."
+- section: OBSERVABILITY
+  id: obs.card-in-log
+  area: "Сквозной номер действия"
+  requirement: LOG-3
+  title: "Номер карты и ключ банка пишутся в лог"
+  explanation: "Отладочная строка осталась в рабочем коде. В ответах API ничего лишнего нет."
+- section: OBSERVABILITY
+  id: obs.silent-failure
+  area: "Сквозной номер действия"
+  requirement: LOG-4
+  title: "Сбой доставки не попадает в лог"
+  explanation: "Покупатель видит честное «данных нет», а в логе пусто. О поломке узнают от покупателей."
+- section: OBSERVABILITY
+  id: obs.trace-torn
+  area: "Трассировка"
+  requirement: OBS-5
+  title: "Трассировка обрывается перед Kafka"
+  explanation: "Место в трассировке не сохраняется в `outbox`. У доставки получается своя отдельная трассировка, не связанная с заказом."
+- section: OBSERVABILITY
+  id: obs.slow-step
+  area: "Трассировка"
+  requirement: OBS-6
+  title: "Один шаг доставки занимает 600 мс"
+  explanation: "Тормозит `courier.queue`, а не поиск доставки и не сеть. По общему времени ответа этого не понять."

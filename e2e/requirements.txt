@@ -5,3 +5,4 @@ grpcio-tools==1.*
 websockets==15.*
 jsonschema==4.*
 pact-python==3.*
+psycopg[binary]==3.*

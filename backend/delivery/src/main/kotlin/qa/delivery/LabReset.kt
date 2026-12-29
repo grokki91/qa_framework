@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.ResponseStatus
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.server.ResponseStatusException
+import qa.lab.core.LogCleaner
 import qa.lab.core.Rabbit
 import qa.lab.core.TopicCleaner
 import qa.lab.core.Topics
@@ -42,7 +43,12 @@ class DeliveryData(private val jdbc: JdbcClient, private val guard: WorldGuard) 
 }
 
 @Service
-class LabReset(private val data: DeliveryData, private val rabbit: AmqpAdmin, private val topics: TopicCleaner) {
+class LabReset(
+    private val data: DeliveryData,
+    private val rabbit: AmqpAdmin,
+    private val topics: TopicCleaner,
+    private val logs: LogCleaner,
+) {
 
     fun reset() {
         data.clear()
@@ -51,6 +57,7 @@ class LabReset(private val data: DeliveryData, private val rabbit: AmqpAdmin, pr
             Rabbit.EMAIL_QUEUE, Rabbit.SMS_QUEUE, Rabbit.RETRY_QUEUE, Rabbit.NOTIFICATIONS_DLQ,
             Rabbit.TASKS_QUEUE, Rabbit.RESULTS_QUEUE, Rabbit.RESULTS_DLQ,
         ).forEach(rabbit::purgeQueue)
+        logs.clear()
     }
 }
 

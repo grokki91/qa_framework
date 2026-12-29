@@ -33,6 +33,9 @@ data class TrainerProperties(val labToken: String, val services: Services, val l
         val grpc: String,
         val postgres: String,
         val toxiproxy: String,
+        val prometheus: String,
+        val grafana: String,
+        val jaeger: String,
     )
 }
 

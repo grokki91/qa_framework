@@ -36,6 +36,9 @@ object MessageHeaders {
     /** Сквозной номер действия, см. [Correlation]. */
     const val CORRELATION_ID = "x-correlation-id"
 
+    /** Место в трассировке по стандарту W3C Trace Context. */
+    const val TRACE_PARENT = "traceparent"
+
     /** Начало занятия, в котором появилось сообщение RabbitMQ. Чужие сообщения приходят без него. */
     const val WORLD = "x-lab-world"
 }

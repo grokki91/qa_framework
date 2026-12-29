@@ -47,18 +47,25 @@ class LabControl(private val jdbc: JdbcClient, private val bus: LabBus, private 
             .let { LabState(it.mode, it.ref, it.faultIds.toIds(), it.flagName) }
 
     /**
+     * @param conditions условия исправного стенда ([qa.lab.core.StandConditions]), нужны только прогонам автотестов.
      * @param flagName секрет, который нужно спрятать в данных. Без него в системе лежат обычные значения.
      */
     @Synchronized
-    fun activate(mode: LabMode, ref: String? = null, faultIds: Set<String> = emptySet(), flagName: String? = null, resetData: Boolean = true) {
+    fun activate(
+        mode: LabMode, ref: String? = null, faultIds: Set<String> = emptySet(), flagName: String? = null, resetData: Boolean = true,
+        conditions: Set<String> = emptySet(),
+    ) {
         val previous = current()
         bus.setActiveFaults(emptySet())
         publishFlag(flagName)
+        // До сброса: от условий зависят и начальные данные
+        bus.setConditions(conditions)
         try {
             if (resetData) stand.resetData()
         } catch (e: Exception) {
             // Стенд недоступен: режим не сменился, значит и дефекты должны остаться прежними
             publishFlag(previous.flagName)
+            bus.setConditions(emptySet())
             bus.setActiveFaults(previous.faultIds)
             throw e
         }

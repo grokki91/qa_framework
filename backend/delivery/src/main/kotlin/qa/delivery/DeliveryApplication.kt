@@ -8,6 +8,7 @@ import org.springframework.amqp.core.DirectExchange
 import org.springframework.amqp.core.Queue
 import org.springframework.amqp.core.QueueBuilder
 import org.springframework.amqp.core.TopicExchange
+import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.rabbitmq.autoconfigure.RabbitTemplateCustomizer
 import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.context.properties.ConfigurationProperties
@@ -24,11 +25,13 @@ import org.springframework.kafka.core.KafkaAdmin
 import org.springframework.kafka.listener.DefaultErrorHandler
 import org.springframework.util.backoff.FixedBackOff
 import qa.lab.core.LabBus
+import qa.lab.core.LogCleaner
 import qa.lab.core.Rabbit
 import qa.lab.core.RequestLog
 import qa.lab.core.TopicCleaner
 import qa.lab.core.Topics
 import qa.lab.core.WorldGuard
+import qa.lab.core.withoutServiceCalls
 import java.time.Duration
 
 @SpringBootApplication
@@ -47,6 +50,12 @@ class InfrastructureConfig {
 
     @Bean
     fun labBus(redis: StringRedisTemplate) = LabBus(redis)
+
+    @Bean
+    fun logCleaner(@Value("\${logging.file.name:}") path: String) = LogCleaner(path)
+
+    @Bean
+    fun observationNoise() = withoutServiceCalls()
 
     @Bean
     fun requestLog() = FilterRegistrationBean(RequestLog()).apply { order = Ordered.HIGHEST_PRECEDENCE + 1 }

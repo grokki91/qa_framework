@@ -63,6 +63,30 @@ val rounding = if (lab.isFaultOn(ShopFaults.DISCOUNT_TRUNCATED)) RoundingMode.DO
 - Пароль стажёра выбирается при каждом сбросе. Подобранный пароль и токен без подписи магазин замечает сам и сообщает тренажёру.
 - Новые секреты добавляйте в `FlagName`: они появляются только во время своего задания.
 
+## База и миграции
+
+- Перенос старых заказов — обычный метод API (`ArchiveService`), а не миграция Flyway: дефект включается после сброса, и перенос должен запускать сам решающий.
+- Данные `legacy_orders` вычисляются из номера строки (`DataSeeder.seedLegacyOrders`). От них зависят ответы заданий: 20 заказов без телефона, 990 ₽ копейками.
+- Перенос каждый раз собирает архив заново, а сброс удаляет и строки, и индекс.
+
+## Логи, метрики и трассировка
+
+- Свои метрики — в `ShopMetrics`. Счётчики растут после фиксации транзакции, сброс стенда их обнуляет. Не заканчивайте имя метрики на `created`, `total` или `info`: Prometheus отрезает такие окончания.
+- `LogCleaner` очищает файл лога при сбросе. Иначе строка прошлого варианта сломала бы автотест на следующем.
+- В тестах файл лога задан в `ShopTestBase`, один на все классы. Spring Boot настраивает логирование один раз на JVM, и файл, указанный только в одном тесте, остался бы пустым, если тот запустился не первым.
+- Трассировка идёт сама по HTTP, Kafka и RabbitMQ. Исключение — `outbox`: событие отправляет другой поток, поэтому `traceparent` хранится в таблице рядом с номером действия.
+- Без профиля `observability` сервисы отправляют трассировку в никуда, ошибки экспорта в лог не пишутся. Не отключайте экспорт в тестах: Spring Boot вместе с ним отключает и передачу `traceparent`.
+- Служебные запросы (`/actuator`, `/internal`) в трассировку и метрики не попадают (`withoutServiceCalls`).
+
+## Нестабильные тесты
+
+Раздел `FLAKY` без своих дефектов и требований: дефекты берутся из других разделов. В файле задания два особых поля:
+
+- `rehearsals` — условия для каждого прогона на исправной версии, например `[[], [slow-events]]`. Условия описаны в `StandConditions`. Это не дефекты: спецификация их допускает;
+- `command` — команда запуска, которую показывает страница задания.
+
+Порядок тестов и часовой пояс меняет не стенд, а `flaky/build.gradle.kts` по переменной `LAB_STEP`, её передаёт `TestLab`. Не чините тесты в папке `flaky`: `e2e/test_flaky.py` проверяет, что без починки они не проходят.
+
 ## Веб-магазин
 
 Код в `storefront`, стек тот же, что у тренажёра. Браузер знает только адрес магазина, а nginx (`nginx/default.conf.template`) раздаёт запросы: `/api/v1/deliveries`, `/notifications` и `/courier` идут в доставку, остальное в `/api` и `/chat` — в магазин. `CorsFilter` поэтому ничего не знает о магазине, а `/internal` закрыт.
@@ -92,7 +116,7 @@ cd storefront && npm install && npm run dev
 
 ## Экзамен
 
-В каждой части участвуют пять случайных разделов из всех, кроме Android (`LabCatalog.randomFaultIds`): так баллы не зависят от числа разделов.
+В каждой части участвуют пять случайных разделов из всех, кроме Android и нестабильных тестов (`LabCatalog.randomFaultIds`): так баллы не зависят от числа разделов.
 
 Первая часть — режим `EXAM`, вторая — обычный прогон автотестов с `exam_id`. Между частями стенд исправен. Любой другой режим прерывает экзамен, это решает `LabControl.closeOthers`. По истечении времени экзамен завершает `ExamClock`, но начатый прогон доходит до конца.
 
@@ -107,9 +131,9 @@ cd storefront && npm install && npm run dev
 ## Добавить дефект
 
 1. Требование, которое он нарушает, должно быть в `trainer/src/main/resources/lab/requirements.yaml`. Один дефект — одно требование.
-2. Идентификатор — в `ShopFaults`, `MessagingFaults`, `ProtocolFaults`, `RealtimeFaults`, `ResilienceFaults`, `SecurityFaults` или `AppFaults`, описание — в `lab/faults.yaml`. Если списки разойдутся, тренажёр не запустится.
+2. Идентификатор — в `ShopFaults`, `MessagingFaults`, `ProtocolFaults`, `RealtimeFaults`, `ResilienceFaults`, `SecurityFaults`, `DatabaseFaults`, `ObservabilityFaults` или `AppFaults`, описание — в `lab/faults.yaml`. Если списки разойдутся, тренажёр не запустится.
 3. Ветка с дефектом — в коде сервиса.
-4. Эталонная проверка — в `FaultMatrixTest` (REST), `MessagingTest` (события и поставки), `ProtocolsTest` (GraphQL, SOAP, gRPC), `RealtimeTest` (SSE, чат, сквозные сценарии), `ResilienceTest` (нагрузка, отказы, контракты), `SecurityTest` (безопасность), `DeliveryTest` или `AppTest` (приложение). Тест убедится, что дефект ловится своей проверкой и не ломает чужие.
+4. Эталонная проверка — в `FaultMatrixTest` (REST), `MessagingTest` (события и поставки), `ProtocolsTest` (GraphQL, SOAP, gRPC), `RealtimeTest` (SSE, чат, сквозные сценарии), `ResilienceTest` (нагрузка, отказы, контракты), `SecurityTest` (безопасность), `DatabaseTest` (база), `ObservabilityTest` (логи, метрики, трассировка), `DeliveryTest` или `AppTest` (приложение). Тест убедится, что дефект ловится своей проверкой и не ломает чужие.
 
 ## Добавить задание
 
@@ -122,7 +146,7 @@ cd storefront && npm install && npm run dev
 | `ANSWER` | решающий вводит ответ |
 | `AUTOTEST` | автотест зелёный на исправной версии и красный на сломанной |
 
-Затем добавьте решение в `e2e/test_rest.py`, `e2e/test_messaging.py`, `e2e/test_protocols.py`, `e2e/test_realtime.py`, `e2e/test_resilience.py`, `e2e/test_security.py` или `e2e/test_mobile.py`. Без него `test_every_challenge_is_covered` не пройдёт.
+Затем добавьте решение в `e2e/test_rest.py`, `e2e/test_messaging.py`, `e2e/test_protocols.py`, `e2e/test_realtime.py`, `e2e/test_resilience.py`, `e2e/test_security.py`, `e2e/test_database.py`, `e2e/test_observability.py`, `e2e/test_flaky.py` или `e2e/test_mobile.py`. Без него `test_every_challenge_is_covered` не пройдёт.
 
 ## Тесты
 
@@ -150,7 +174,7 @@ cd web && npm install && npm run dev
 
 | Запрос | Ответ |
 |---|---|
-| `POST /api/runner/start` | `<id прогона> <число шагов>`. Параметр `challenge=<id>` проверяет одно задание, `section=REST`, `section=MESSAGING`, `section=PROTOCOLS`, `section=REALTIME`, `section=RESILIENCE`, `section=SECURITY` или `section=MOBILE` — один раздел, `exam=true` — вторая часть экзамена |
+| `POST /api/runner/start` | `<id прогона> <число шагов>`. Параметр `challenge=<id>` проверяет одно задание, `section=REST`, `section=MESSAGING`, `section=PROTOCOLS`, `section=REALTIME`, `section=RESILIENCE`, `section=SECURITY`, `section=DATABASE`, `section=OBSERVABILITY` или `section=MOBILE` — один раздел, `exam=true` — вторая часть экзамена |
 | `POST /api/runner/<id>/next` | `STEP\|номер\|всего\|название` или `DONE` |
 | `POST /api/runner/<id>/result?exitCode=<код>` | результат текущего шага |
 | `GET /api/runner/<id>/report` | итог текстом |

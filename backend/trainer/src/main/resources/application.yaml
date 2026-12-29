@@ -45,3 +45,6 @@ trainer:
     grpc: localhost:${GRPC_PORT:9090}
     postgres: localhost:${POSTGRES_PORT:5433}
     toxiproxy: http://localhost:${TOXIPROXY_PORT:8474}
+    prometheus: http://localhost:${PROMETHEUS_PORT:9091}
+    grafana: http://localhost:${GRAFANA_PORT:3002}
+    jaeger: http://localhost:${JAEGER_PORT:16686}

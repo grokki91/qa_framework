@@ -21,8 +21,14 @@ export const sections: { id: Section; title: string }[] = [
   { id: 'REALTIME', title: 'WebSocket, SSE и сквозные сценарии' },
   { id: 'RESILIENCE', title: 'Нагрузка, хаос и контракты' },
   { id: 'SECURITY', title: 'Безопасность' },
+  { id: 'DATABASE', title: 'База и миграции' },
+  { id: 'OBSERVABILITY', title: 'Логи, метрики и трассировка' },
+  { id: 'FLAKY', title: 'Нестабильные тесты' },
   { id: 'MOBILE', title: 'Android' },
 ]
+
+/** Разделы, где дефекты спрятаны на стенде. В «Нестабильных тестах» чинят сами тесты. */
+export const standSections = sections.filter(s => s.id !== 'FLAKY')
 
 export function InlineText({ children }: { children: string }) {
   return <Markdown components={{ p: ({ children }) => <>{children}</> }}>{children}</Markdown>

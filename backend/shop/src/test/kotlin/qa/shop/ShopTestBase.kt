@@ -40,7 +40,8 @@ class TestInfrastructure {
 
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = ["shop.lab.idempotency-fault-ttl=200ms", "shop.lab.race-window=100ms", "shop.outbox.interval=50ms", "spring.grpc.server.port=0", "shop.chat-auth-timeout=1s", "shop.internal-port=0"],
+    // Файл лога задан здесь, а не там, где он нужен: логирование настраивает первый контекст, следующие его не меняют
+    properties = ["logging.file.name=build/shop-test.log", "shop.lab.idempotency-fault-ttl=200ms", "shop.lab.race-window=100ms", "shop.outbox.interval=50ms", "spring.grpc.server.port=0", "shop.chat-auth-timeout=1s", "shop.internal-port=0"],
 )
 @Import(TestInfrastructure::class)
 abstract class ShopTestBase {

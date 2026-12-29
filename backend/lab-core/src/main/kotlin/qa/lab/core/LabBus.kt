@@ -24,6 +24,17 @@ class LabBus(private val redis: StringRedisTemplate) {
         }
     }
 
+    /** @see StandConditions */
+    fun isConditionOn(condition: String): Boolean =
+        redis.opsForSet().isMember(CONDITIONS_KEY, condition) == true
+
+    fun setConditions(conditions: Set<String>) {
+        redis.delete(CONDITIONS_KEY)
+        if (conditions.isNotEmpty()) {
+            redis.opsForSet().add(CONDITIONS_KEY, *conditions.toTypedArray())
+        }
+    }
+
     fun flag(name: String): String? = redis.opsForHash<String, String>().get(FLAGS_KEY, name)
 
     fun setFlags(flags: Map<String, String>) {
@@ -49,6 +60,7 @@ class LabBus(private val redis: StringRedisTemplate) {
 
     private companion object {
         const val FAULTS_KEY = "lab:faults"
+        const val CONDITIONS_KEY = "lab:conditions"
         const val FLAGS_KEY = "lab:flags"
         const val EVIDENCE_KEY = "lab:evidence"
         const val WORLD_KEY = "lab:world-started-at"

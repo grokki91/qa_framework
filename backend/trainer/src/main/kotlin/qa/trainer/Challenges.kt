@@ -50,6 +50,8 @@ data class ChallengeView(
     val goal: String,
     val hintsTotal: Int,
     val hints: List<String>,
+    /** Команда запуска тестов. null — обычная для стартового проекта. */
+    val command: String?,
     /** Открывается только после решения или отказа. */
     val breakdown: Breakdown?,
 )
@@ -73,7 +75,7 @@ class ChallengeService(private val jdbc: JdbcClient, private val catalog: LabCat
         val finished = summary.status == ChallengeStatus.SOLVED || summary.status == ChallengeStatus.GAVE_UP
         return ChallengeView(
             summary, challenge.story, challenge.goal, challenge.hints.size,
-            challenge.hints.take(progress?.hintsUsed ?: 0),
+            challenge.hints.take(progress?.hintsUsed ?: 0), challenge.command,
             if (finished) Breakdown(challenge.solution, challenge.faults.map(catalog::fault)) else null,
         )
     }
